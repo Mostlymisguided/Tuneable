@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { User as UserIcon, Home, LogOut, Plus, BarChart3, Globe } from 'lucide-react';
+import { User as UserIcon, LogOut, Plus, BarChart3, Globe } from 'lucide-react';
 import AddMediaModal from './AddMediaModal';
 import { useAuth } from '../contexts/AuthContext';
 import NotificationBell from './NotificationBell';
@@ -34,7 +34,7 @@ const Navbar: React.FC = () => {
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex justify-between h-12 sm:h-16">
           <div className="flex items-center">
-            <Link to="/explore" className="flex items-center space-x-2">
+            <Link to={user ? '/dashboard' : '/explore'} className="flex items-center space-x-2">
               <img 
                 src="/Tuneable-Logo-180x180.svg" 
                 alt="Tuneable Logo" 
@@ -47,14 +47,6 @@ const Navbar: React.FC = () => {
           <div className="flex items-center space-x-1 sm:space-x-3">
             {user ? (
               <>
-                <Link
-                  to="/dashboard"
-                  className="px-4 py-2 bg-purple-600 text-white rounded-lg font-medium transition-colors flex items-center justify-center"
-                  style={{ textDecoration: 'none' }}
-                >
-                  <Home className="h-5 w-5 sm:hidden" />
-                  <span className="hidden sm:inline">Home</span>
-                </Link>
                 {user.role?.includes('admin') && (
                   <Link
                     to="/admin"
