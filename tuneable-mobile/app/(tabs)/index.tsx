@@ -16,6 +16,7 @@ import { CoverRail, type CoverRailItem } from '@/src/components/CoverRail';
 import { DashboardPrompts } from '@/src/components/DashboardPrompts';
 import { InviteShareCard } from '@/src/components/InviteShareCard';
 import { LibraryImportCards } from '@/src/components/LibraryImportCards';
+import { SupportPerPlayCard } from '@/src/components/SupportPerPlayCard';
 import { RecentActivityFeed } from '@/src/components/RecentActivityFeed';
 import { partyAPI } from '@/src/api/party';
 import { userAPI } from '@/src/api/user';
@@ -220,6 +221,8 @@ export default function HomeScreen() {
               ) : null}
             </Pressable>
           </View>
+
+          <SupportPerPlayCard />
 
           <LibraryImportCards showUpload={canUpload} />
 

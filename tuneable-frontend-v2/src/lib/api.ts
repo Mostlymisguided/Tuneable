@@ -1,4 +1,5 @@
 import axios, { type AxiosRequestConfig } from 'axios';
+import type { SupportPerPlayReport } from '../utils/supportPerPlay';
 
 // Define types directly to avoid import issues
 interface User {
@@ -2061,6 +2062,11 @@ export const userAPI = {
   // Get user's tune library (all media they've bid on)
   getTuneLibrary: async () => {
     const response = await api.get('/users/me/tune-library');
+    return response.data;
+  },
+
+  getSupportPerPlay: async (): Promise<SupportPerPlayReport> => {
+    const response = await api.get<SupportPerPlayReport>('/users/me/support-per-play');
     return response.data;
   },
 

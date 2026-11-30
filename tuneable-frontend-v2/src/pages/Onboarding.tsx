@@ -2,19 +2,22 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
+  Headphones,
   Heart,
   Loader2,
   MapPin,
-  Mic,
-  Music,
   Navigation,
+  Search,
   Sparkles,
   Trophy,
+  Wallet,
 } from 'lucide-react';
 import { toast } from '../utils/toast';
 import { useAuth } from '../contexts/AuthContext';
 import { authAPI, userAPI } from '../lib/api';
 import { buildOnboardingCompletePath, importPathFromLegacyOnboarding } from '../utils/authHelpers';
+import { ARTIST_TIP_SHARE_TODAY_PERCENT } from '../constants';
+import { penceToPounds } from '../utils/currency';
 import LocationAutocomplete from '../components/LocationAutocomplete';
 import { formatLocation, type ResolvedLocation } from '../utils/locationHelpers';
 import {
@@ -24,12 +27,27 @@ import {
   refreshCurrentLocation,
 } from '../utils/currentLocationCache';
 
-type OnboardingStep = 'intro' | 'location';
+type OnboardingStep = 'intro' | 'pay' | 'location';
 
-const STEP_ORDER: OnboardingStep[] = ['intro', 'location'];
+const STEP_ORDER: OnboardingStep[] = ['intro', 'pay', 'location'];
+
+const HOW_IT_WORKS: {
+  icon: typeof Search;
+  title: string;
+  body: string;
+}[] = [
+  { icon: Search, title: 'Find', body: 'Look through charts, search, or tags.' },
+  { icon: Headphones, title: 'Listen', body: 'Playback is free.' },
+  {
+    icon: Heart,
+    title: 'Tip',
+    body: `Adds it to your library and supports the creator. Creators keep ${ARTIST_TIP_SHARE_TODAY_PERCENT}%.`,
+  },
+];
 
 function parseStep(value: string | null): OnboardingStep {
   if (value === 'location') return 'location';
+  if (value === 'pay') return 'pay';
   return 'intro';
 }
 
@@ -207,7 +225,7 @@ const Onboarding: React.FC = () => {
         </p>
         <h1 className="mt-2 text-3xl font-bold text-white">Welcome to Tuneable</h1>
         <p className="mt-2 text-gray-400">
-          A few quick steps to get set up. Everything can be changed later.
+          How listening and tipping work, then a home place for local charts.
         </p>
         <div className="mt-6 flex justify-center gap-2">
           {STEP_ORDER.map((s, i) => (
@@ -224,58 +242,83 @@ const Onboarding: React.FC = () => {
       <div className="flex-1 rounded-2xl border border-gray-700 bg-gray-900 p-6 shadow-xl">
         {step === 'intro' && (
           <div className="space-y-6">
-            <h2 className="text-xl font-semibold text-white">Show your taste</h2>
-            <div className="overflow-hidden rounded-xl border border-white/10 bg-black/25">
-              <p className="px-3 pt-3 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
-                Your public profile
-              </p>
-              <div className="flex items-center gap-3 px-3 py-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-violet-700 text-violet-100">
-                  <Music className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-white">Night Drive</p>
-                  <p className="text-xs text-gray-400">Song</p>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs font-semibold text-amber-200">
-                  <Trophy className="h-3 w-3 text-amber-300" />
-                  You
-                </span>
-              </div>
-              <div className="mx-3 h-px bg-white/10" />
-              <div className="flex items-center gap-3 px-3 py-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-teal-800 text-teal-100">
-                  <Mic className="h-5 w-5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-white">The Long Listen</p>
-                  <p className="text-xs text-gray-400">Podcast</p>
-                </div>
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                { icon: Heart, label: 'Tip', hint: 'Supports creators' },
-                { icon: Sparkles, label: 'TuneBytes', hint: 'Earn perks' },
-                { icon: Trophy, label: 'Champion', hint: 'Top tips' },
-              ].map(({ icon: Icon, label, hint }) => (
-                <div
-                  key={label}
-                  className="flex flex-col items-center gap-1 rounded-xl bg-white/5 px-2 py-3 text-center"
-                >
-                  <Icon className="h-4 w-4 text-purple-300" />
-                  <p className="text-sm font-semibold text-white">{label}</p>
-                  <p className="text-[11px] leading-tight text-gray-400">{hint}</p>
+            <h2 className="text-xl font-semibold text-white">How Tuneable works</h2>
+            <div className="space-y-3">
+              {HOW_IT_WORKS.map(({ icon: Icon, title, body }) => (
+                <div key={title} className="flex items-start gap-3 rounded-xl bg-white/5 px-3 py-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-purple-600/20 text-purple-300">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-white">{title}</p>
+                    <p className="mt-1 text-sm text-gray-400">{body}</p>
+                  </div>
                 </div>
               ))}
             </div>
+            <p className="flex items-center justify-center gap-4 text-xs text-gray-500">
+              <span className="inline-flex items-center gap-1">
+                <Trophy className="h-3.5 w-3.5 text-amber-300" />
+                Top tips become Champions
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Sparkles className="h-3.5 w-3.5 text-purple-300" />
+                Listening earns TuneBytes
+              </span>
+            </p>
             <button
               type="button"
-              onClick={() => goToStep('location')}
+              onClick={() => goToStep('pay')}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-purple-600 py-3 font-semibold text-white hover:bg-purple-500"
             >
               Continue
               <ArrowRight className="h-5 w-5" />
+            </button>
+          </div>
+        )}
+
+        {step === 'pay' && (
+          <div className="space-y-6">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-purple-600/20 text-purple-300">
+                <Wallet className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-xl font-semibold text-white">You decide what it&apos;s worth</h2>
+                <p className="mt-2 text-sm text-gray-400">
+                  Tuneable has no flat subscription. You pay what you will: add money to your wallet,
+                  then tip the media you want in your library. Creators keep {ARTIST_TIP_SHARE_TODAY_PERCENT}%.
+                </p>
+              </div>
+            </div>
+            {(user?.balance ?? 0) > 0 && (
+              <p className="rounded-xl border border-green-500/30 bg-green-500/10 px-3 py-3 text-sm text-green-200">
+                Your wallet has {penceToPounds(user?.balance)}
+                {(user?.welcomeCreditOffer?.remainingPence ?? 0) > 0 ? ', including welcome credit' : ''}.
+                You can tip with that now.
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => navigate('/wallet')}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-purple-600 py-3 font-semibold text-white hover:bg-purple-500"
+            >
+              <Wallet className="h-5 w-5" />
+              Top up to get started
+            </button>
+            <button
+              type="button"
+              onClick={() => goToStep('location')}
+              className="w-full rounded-xl border border-gray-600 py-3 font-semibold text-gray-200 hover:bg-gray-800"
+            >
+              I&apos;ll do this later
+            </button>
+            <button
+              type="button"
+              onClick={() => goToStep('intro')}
+              className="w-full py-2 text-sm font-medium text-gray-400 hover:text-gray-200"
+            >
+              Back
             </button>
           </div>
         )}
@@ -357,7 +400,7 @@ const Onboarding: React.FC = () => {
             <div className="flex flex-col gap-3 sm:flex-row">
               <button
                 type="button"
-                onClick={() => goToStep('intro')}
+                onClick={() => goToStep('pay')}
                 disabled={isSaving}
                 className="rounded-xl border border-gray-600 px-5 py-3 text-sm font-medium text-gray-300 hover:bg-gray-800 disabled:opacity-50"
               >

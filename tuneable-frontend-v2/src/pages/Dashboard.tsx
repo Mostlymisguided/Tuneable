@@ -30,6 +30,7 @@ import CollectiveInvitations from '../components/CollectiveInvitations';
 import ClickableArtistDisplay from '../components/ClickableArtistDisplay';
 import MediaValidationModal from '../components/MediaValidationModal';
 import TuneLibraryTable, { type LibraryItem } from '../components/TuneLibraryTable';
+import SupportPerPlayCard from '../components/SupportPerPlayCard';
 import HomeListenSection from '../components/HomeListenSection';
 import type { HomeListenQueueItem } from '../lib/api';
 import BringTipsUpControl from '../components/BringTipsUpControl';
@@ -973,6 +974,8 @@ Join here: ${inviteLink}`.trim();
               Add your favourite tunes and tip to influence the charts.
             </p>
       </div>
+
+      <SupportPerPlayCard refreshKey={tuneLibrary.length + queueRefresh} />
 
       <HomeListenSection
         refreshKey={queueRefresh}

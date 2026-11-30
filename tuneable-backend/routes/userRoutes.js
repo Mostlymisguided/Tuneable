@@ -228,6 +228,7 @@ const {
   resolveMediaByIdentifier,
   trackListeningSession,
 } = require('../services/listeningHistoryService');
+const { getSupportPerPlayReport } = require('../services/supportPerPlay');
 const authMiddleware = require('../middleware/authMiddleware');
 const optionalAuthMiddleware = require('../middleware/optionalAuthMiddleware');
 const adminMiddleware = require('../middleware/adminMiddleware');
@@ -2144,6 +2145,17 @@ router.post('/me/listening-history/track', authMiddleware, async (req, res) => {
     }
     console.error('Error tracking listening history:', error);
     res.status(500).json({ error: 'Error tracking listening history', details: error.message });
+  }
+});
+
+// Active tips divided by qualified plays, next to the platform average.
+router.get('/me/support-per-play', authMiddleware, async (req, res) => {
+  try {
+    const report = await getSupportPerPlayReport(req.user._id);
+    res.json(report);
+  } catch (error) {
+    console.error('Error fetching support per play:', error);
+    res.status(500).json({ error: 'Error fetching support per play' });
   }
 });
 

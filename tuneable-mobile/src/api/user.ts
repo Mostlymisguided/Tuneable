@@ -7,6 +7,7 @@ import type {
   UserProfileResponse,
 } from '@/src/types/user';
 import type { HomeListenQueueResponse } from '@/src/types/homeQueue';
+import type { SupportPerPlayReport } from '@/src/lib/supportPerPlay';
 
 export type BlockedUser = {
   id: string;
@@ -153,6 +154,11 @@ export const userAPI = {
         ...(params?.status ? { status: params.status } : {}),
       },
     });
+    return response.data;
+  },
+
+  getSupportPerPlay: async (): Promise<SupportPerPlayReport> => {
+    const response = await api.get<SupportPerPlayReport>('/users/me/support-per-play');
     return response.data;
   },
 

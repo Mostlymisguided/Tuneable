@@ -25,22 +25,27 @@ import {
   maybeRefreshCurrentLocationIfGranted,
   refreshCurrentLocation,
 } from '@/src/lib/currentLocation';
+import { formatPoundsFromPence } from '@/src/lib/format';
 import { hasHomeLocation, needsOnboarding } from '@/src/lib/onboarding';
 import { colors } from '@/src/theme/colors';
 import type { ResolvedLocation } from '@/src/types/user';
 
-type OnboardingStep = 'intro' | 'location';
+type OnboardingStep = 'intro' | 'pay' | 'location';
 
-const STEP_ORDER: OnboardingStep[] = ['intro', 'location'];
+const STEP_ORDER: OnboardingStep[] = ['intro', 'pay', 'location'];
 
-const INTRO_FACTS: {
+const HOW_STEPS: {
   icon: ComponentProps<typeof Ionicons>['name'];
-  label: string;
-  hint: string;
+  title: string;
+  body: string;
 }[] = [
-  { icon: 'heart', label: 'Tip', hint: 'Supports creators' },
-  { icon: 'sparkles', label: 'TuneBytes', hint: 'Earn perks' },
-  { icon: 'trophy', label: 'Champion', hint: 'Top tips' },
+  { icon: 'search-outline', title: 'Find', body: 'Look through charts, search, or tags.' },
+  { icon: 'headset-outline', title: 'Listen', body: 'Playback is free.' },
+  {
+    icon: 'heart-outline',
+    title: 'Tip',
+    body: 'Adds it to your library and supports the creator. Creators keep 80%.',
+  },
 ];
 
 function parseStep(value: string | string[] | undefined): OnboardingStep {
@@ -48,6 +53,7 @@ function parseStep(value: string | string[] | undefined): OnboardingStep {
   if (raw === 'location' || raw === 'import' || raw === 'notifications') {
     return 'location';
   }
+  if (raw === 'pay') return 'pay';
   return 'intro';
 }
 
@@ -231,7 +237,7 @@ export default function OnboardingScreen() {
           </Text>
           <Text style={styles.heading}>Welcome to Tuneable</Text>
           <Text style={styles.lede}>
-            A few quick steps to get set up. Everything can be changed later.
+            How listening and tipping work, then a home place for local charts.
           </Text>
 
           <View style={styles.progressRow}>
@@ -249,46 +255,65 @@ export default function OnboardingScreen() {
           <View style={styles.card}>
             {step === 'intro' && (
               <View style={styles.stepBody}>
-                <Text style={styles.stepTitle}>Show your taste</Text>
-                <View style={styles.showcase}>
-                  <Text style={styles.showcaseKicker}>Your public profile</Text>
-                  <View style={styles.showcaseRow}>
-                    <View style={[styles.cover, styles.coverSong]}>
-                      <Ionicons name="musical-notes" size={18} color="#ede9fe" />
+                <Text style={styles.stepTitle}>How Tuneable works</Text>
+                {HOW_STEPS.map((item) => (
+                  <View key={item.title} style={styles.howRow}>
+                    <View style={styles.iconBubble}>
+                      <Ionicons name={item.icon} size={18} color={colors.accentLight} />
                     </View>
-                    <View style={styles.showcaseCopy}>
-                      <Text style={styles.showcaseTitle}>Night Drive</Text>
-                      <Text style={styles.showcaseMeta}>Song</Text>
-                    </View>
-                    <View style={styles.championPill}>
-                      <Ionicons name="trophy" size={11} color="#fbbf24" />
-                      <Text style={styles.championPillText}>You</Text>
+                    <View style={styles.stepHeaderCopy}>
+                      <Text style={styles.howTitle}>{item.title}</Text>
+                      <Text style={styles.stepText}>{item.body}</Text>
                     </View>
                   </View>
-                  <View style={styles.showcaseDivider} />
-                  <View style={styles.showcaseRow}>
-                    <View style={[styles.cover, styles.coverPodcast]}>
-                      <Ionicons name="mic" size={18} color="#ccfbf1" />
-                    </View>
-                    <View style={styles.showcaseCopy}>
-                      <Text style={styles.showcaseTitle}>The Long Listen</Text>
-                      <Text style={styles.showcaseMeta}>Podcast</Text>
-                    </View>
-                  </View>
-                </View>
-                <View style={styles.factRow}>
-                  {INTRO_FACTS.map((fact) => (
-                    <View key={fact.label} style={styles.fact}>
-                      <Ionicons name={fact.icon} size={16} color={colors.accentLight} />
-                      <Text style={styles.factLabel}>{fact.label}</Text>
-                      <Text style={styles.factHint}>{fact.hint}</Text>
-                    </View>
-                  ))}
-                </View>
+                ))}
+                <Text style={styles.hint}>
+                  Top tips become Champions. Listening earns TuneBytes.
+                </Text>
                 <Pressable
                   style={styles.primaryBtn}
-                  onPress={() => goToStep('location')}>
+                  onPress={() => goToStep('pay')}>
                   <Text style={styles.primaryBtnText}>Continue</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {step === 'pay' && (
+              <View style={styles.stepBody}>
+                <View style={styles.stepHeader}>
+                  <View style={styles.iconBubble}>
+                    <Ionicons name="wallet-outline" size={20} color={colors.accentLight} />
+                  </View>
+                  <View style={styles.stepHeaderCopy}>
+                    <Text style={styles.stepTitle}>You decide what it&apos;s worth</Text>
+                    <Text style={styles.stepText}>
+                      Tuneable has no flat subscription. You pay what you will: add
+                      money to your wallet, then tip the media you want in your
+                      library. Creators keep 80%.
+                    </Text>
+                  </View>
+                </View>
+                {(user?.balance ?? 0) > 0 ? (
+                  <Text style={styles.successHint}>
+                    Your wallet has {formatPoundsFromPence(user?.balance)}
+                    {(user?.welcomeCreditOffer?.remainingPence ?? 0) > 0
+                      ? ', including welcome credit'
+                      : ''}
+                    . You can tip with that now.
+                  </Text>
+                ) : null}
+                <Pressable
+                  style={styles.primaryBtn}
+                  onPress={() => router.push('/wallet')}>
+                  <Text style={styles.primaryBtnText}>Top up to get started</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.secondaryBtn}
+                  onPress={() => goToStep('location')}>
+                  <Text style={styles.secondaryBtnText}>I&apos;ll do this later</Text>
+                </Pressable>
+                <Pressable style={styles.backBtn} onPress={() => goToStep('intro')}>
+                  <Text style={styles.backBtnText}>Back</Text>
                 </Pressable>
               </View>
             )}
@@ -394,7 +419,7 @@ export default function OnboardingScreen() {
                 <Pressable
                   style={styles.backBtn}
                   disabled={busy}
-                  onPress={() => goToStep('intro')}>
+                  onPress={() => goToStep('pay')}>
                   <Text style={styles.backBtnText}>Back</Text>
                 </Pressable>
               </View>
@@ -478,6 +503,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(147, 51, 234, 0.25)',
   },
+  howRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    padding: 12,
+  },
+  howTitle: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
+  },
   stepHeaderCopy: {
     flex: 1,
     gap: 4,
@@ -491,98 +529,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: 13,
     lineHeight: 19,
-  },
-  showcase: {
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    paddingHorizontal: 12,
-    paddingBottom: 4,
-  },
-  showcaseKicker: {
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    paddingTop: 12,
-    paddingBottom: 8,
-  },
-  showcaseRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 10,
-  },
-  showcaseDivider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  cover: {
-    width: 44,
-    height: 44,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  coverSong: {
-    backgroundColor: '#6d28d9',
-  },
-  coverPodcast: {
-    backgroundColor: '#0f766e',
-  },
-  showcaseCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  showcaseTitle: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  showcaseMeta: {
-    color: colors.textMuted,
-    fontSize: 12,
-  },
-  championPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(251, 191, 36, 0.45)',
-    backgroundColor: 'rgba(251, 191, 36, 0.12)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  championPillText: {
-    color: '#fde68a',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  factRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  fact: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 4,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    paddingVertical: 12,
-    paddingHorizontal: 6,
-  },
-  factLabel: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  factHint: {
-    color: colors.textMuted,
-    fontSize: 11,
-    textAlign: 'center',
   },
   creditBanner: {
     borderRadius: 12,
