@@ -69,6 +69,7 @@ export interface LibraryItem {
   createdAt?: string | null;
   bids?: LibraryBid[];
   viewerTipped?: boolean;
+  viewerHeard?: boolean;
 }
 
 export interface TuneLibraryTableProps {

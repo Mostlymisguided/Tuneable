@@ -11,6 +11,11 @@ import { getTagProfilePath } from '../utils/tagNormalizer';
 import EntertainingLoader from '../components/EntertainingLoader';
 import CollectiveCreateModal from '../components/CollectiveCreateModal';
 import { useAuth } from '../contexts/AuthContext';
+import {
+  ListenStatePanel,
+  ListenStateTrigger,
+} from '../components/ListenStateControl';
+import type { ListenState } from '../utils/listenState';
 import { collectiveTypeLabel } from '../utils/collectiveTypes';
 import { usePageMeta } from '../seo/usePageMeta';
 import UserAvatar from '../components/UserAvatar';
@@ -80,6 +85,8 @@ const LocationProfile: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showVenueModal, setShowVenueModal] = useState(false);
+  const [listenState, setListenState] = useState<ListenState>('all');
+  const [showListenPanel, setShowListenPanel] = useState(false);
 
   const loadProfile = useCallback(
     async ({ silent = false }: { silent?: boolean } = {}) => {
@@ -89,7 +96,10 @@ const LocationProfile: React.FC = () => {
         setError(null);
       }
       try {
-        const data = await locationAPI.getProfile(placeId, { limit: 50 });
+        const data = await locationAPI.getProfile(placeId, {
+          limit: 50,
+          listen: listenState !== 'all' ? listenState : undefined,
+        });
         setPlace(data.place);
         setStats(data.stats || null);
         setRelatedPlaces(data.relatedPlaces || []);
@@ -106,7 +116,7 @@ const LocationProfile: React.FC = () => {
         if (!silent) setLoading(false);
       }
     },
-    [placeId]
+    [placeId, listenState]
   );
 
   useEffect(() => {
@@ -301,6 +311,22 @@ const LocationProfile: React.FC = () => {
         </div>
 
         <div className="mb-8 px-2 md:px-0">
+          {user ? (
+            <div className="flex justify-center sm:justify-end mb-3">
+              <ListenStateTrigger
+                state={listenState}
+                open={showListenPanel}
+                onToggle={() => setShowListenPanel((open) => !open)}
+              />
+            </div>
+          ) : null}
+          {showListenPanel && user ? (
+            <ListenStatePanel
+              state={listenState}
+              onChange={setListenState}
+              onHide={() => setShowListenPanel(false)}
+            />
+          ) : null}
           {(() => {
             const heading = (
               <h2 className="text-xl md:text-2xl font-bold text-white flex items-center">

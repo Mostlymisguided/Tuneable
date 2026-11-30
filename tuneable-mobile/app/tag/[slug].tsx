@@ -12,6 +12,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { ArtworkLoader } from '@/src/components/ArtworkCube';
 import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { tagAPI, type TagPlaceChip } from '@/src/api/tags';
+import { ListenStatePanel } from '@/src/components/ListenStatePanel';
+import { listenStateLabel, type ListenState } from '@/src/lib/listenState';
 import { mediaAPI } from '@/src/api/media';
 import { podcastsAPI } from '@/src/api/podcasts';
 import { ChartTrackRow } from '@/src/components/ChartTrackRow';
@@ -28,6 +30,7 @@ import {
   CHART_SORT_OPTIONS,
   chartReleaseDate,
   chartSortLabel,
+  DEFAULT_CHART_SORT,
   sortChartItems,
   type ChartSortKey,
 } from '@/src/lib/chartSort';
@@ -132,9 +135,11 @@ export default function TagProfileScreen() {
   const [error, setError] = useState<string | null>(null);
   const [tipTarget, setTipTarget] = useState<ChartMediaItem | null>(null);
   const [period, setPeriod] = useState<TimePeriodKey>('all-time');
-  const [chartSort, setChartSort] = useState<ChartSortKey>('most-tipped');
+  const [chartSort, setChartSort] = useState<ChartSortKey>(DEFAULT_CHART_SORT);
   const [showTimePanel, setShowTimePanel] = useState(false);
   const [showSortPanel, setShowSortPanel] = useState(false);
+  const [listenState, setListenState] = useState<ListenState>('all');
+  const [showListenPanel, setShowListenPanel] = useState(false);
 
   const load = useCallback(
     async (isRefresh = false) => {
@@ -148,6 +153,7 @@ export default function TagProfileScreen() {
           timePeriod: period,
           type: contentScope,
           sortBy: chartSort,
+          listen: listenState !== 'all' ? listenState : undefined,
         }).catch((err) => {
           if (!isPodcast) throw err;
           return null;
@@ -214,7 +220,7 @@ export default function TagProfileScreen() {
         setRefreshing(false);
       }
     },
-    [slug, period, contentScope, chartSort, isPodcast]
+    [slug, period, contentScope, chartSort, isPodcast, listenState]
   );
 
   useFocusEffect(
@@ -453,10 +459,27 @@ export default function TagProfileScreen() {
             style={[
               styles.timeTrigger,
               styles.sortTrigger,
-              (showSortPanel || chartSort !== 'most-tipped') && styles.timeTriggerActive,
+              (showSortPanel || chartSort !== DEFAULT_CHART_SORT) && styles.timeTriggerActive,
             ]}>
             <Ionicons name="swap-vertical-outline" size={14} color={colors.accentLight} />
           </Pressable>
+          {user ? (
+            <Pressable
+              onPress={() => {
+                setShowTimePanel(false);
+                setShowSortPanel(false);
+                setShowListenPanel((open) => !open);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Show ${listenStateLabel(listenState)}`}
+              style={[
+                styles.timeTrigger,
+                (showListenPanel || listenState !== 'all') && styles.timeTriggerActive,
+              ]}>
+              <Ionicons name="sparkles-outline" size={14} color={colors.accentLight} />
+              <Text style={styles.timeTriggerLabel}>{listenStateLabel(listenState)}</Text>
+            </Pressable>
+          ) : null}
           {!isPodcast ? (
             <Pressable
               onPress={() => setPlayableOnly(!playableOnly)}
@@ -532,6 +555,14 @@ export default function TagProfileScreen() {
           </View>
           {isPodcast ? <Text style={styles.sortHint}>{CHART_PODCAST_SORT_HINT}</Text> : null}
         </View>
+      ) : null}
+
+      {showListenPanel && user ? (
+        <ListenStatePanel
+          state={listenState}
+          onChange={setListenState}
+          onHide={() => setShowListenPanel(false)}
+        />
       ) : null}
 
       {playableCount > 0 ? (

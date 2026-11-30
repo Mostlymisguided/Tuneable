@@ -1,10 +1,11 @@
-const CHART_SORTS = ['most-tipped', 'most-tunebytes', 'newest', 'oldest'];
+const DEFAULT_CHART_SORT = 'most-tunebytes';
+const CHART_SORTS = ['most-tunebytes', 'most-tipped', 'newest', 'oldest'];
 
 function normalizeChartSort(sortBy) {
   if (sortBy === 'newest' || sortBy === 'oldest' || sortBy === 'most-tipped' || sortBy === 'most-tunebytes') {
     return sortBy;
   }
-  return 'most-tipped';
+  return DEFAULT_CHART_SORT;
 }
 
 function dateMs(value) {
@@ -126,14 +127,14 @@ function mediaChartMongoSort(sortBy) {
   // keeps undated tunes last. Tip tie-breaks stay on createdAt.
   if (key === 'newest') return { releaseDate: -1, releaseYear: -1, globalMediaAggregate: -1 };
   if (key === 'oldest') return { releaseDate: 1, releaseYear: 1, globalMediaAggregate: -1 };
-  if (key === 'most-tunebytes') return { tuneBytesEarned: -1, createdAt: -1, _id: 1 };
-  // Newest tips win ties. Without createdAt, Mongo returns an arbitrary slice
-  // of the many tunes that share the minimum tip, and those tunes vanish from
-  // the capped chart and from search over that page.
-  return { globalMediaAggregate: -1, createdAt: -1, _id: 1 };
+  if (key === 'most-tipped') return { globalMediaAggregate: -1, createdAt: -1, _id: 1 };
+  // TuneBytes are not stored on Media. Chart queries rank with
+  // rankMediaByConfirmedTuneBytes; this key is only a fallback shape.
+  return { tuneBytesEarned: -1, createdAt: -1, _id: 1 };
 }
 
 module.exports = {
+  DEFAULT_CHART_SORT,
   CHART_SORTS,
   normalizeChartSort,
   dateMs,

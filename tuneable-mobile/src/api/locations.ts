@@ -113,7 +113,7 @@ export const locationAPI = {
 
   getProfile: async (
     placeId: string,
-    params?: { page?: number; limit?: number; timePeriod?: string; sortBy?: string }
+    params?: { page?: number; limit?: number; timePeriod?: string; sortBy?: string; listen?: string }
   ): Promise<LocationProfileResponse> => {
     const response = await api.get<LocationProfileResponse>(
       `/locations/${encodeURIComponent(placeId)}/profile`,

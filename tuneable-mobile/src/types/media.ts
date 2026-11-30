@@ -121,6 +121,8 @@ export interface ChartMediaItem {
   };
   /** Signed-in viewer has an active tip on this media. */
   viewerTipped?: boolean;
+  /** Signed-in viewer has a qualified play on this media. */
+  viewerHeard?: boolean;
   /** Signed-in viewer's active tip total on this media, in pence. */
   viewerAggregatePence?: number;
   bids?: Array<{

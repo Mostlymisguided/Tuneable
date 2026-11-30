@@ -15,6 +15,7 @@ import { ChartTrackRow } from '@/src/components/ChartTrackRow';
 import { GlobalChartHero } from '@/src/components/GlobalChartHero';
 import { TipSheet } from '@/src/components/TipSheet';
 import { booksAPI } from '@/src/api/books';
+import { matchesListenState, type ListenState } from '@/src/lib/listenState';
 import { useAuth } from '@/src/auth/AuthContext';
 import { usePlayerDockState } from '@/src/hooks/usePlayerDock';
 import {
@@ -26,6 +27,7 @@ import {
 import type { ChartMediaKind } from '@/src/lib/chartKind';
 import {
   CHART_BOOK_SORT_HINT,
+  DEFAULT_CHART_SORT,
   sortChartItems,
   type ChartSortKey,
 } from '@/src/lib/chartSort';
@@ -56,7 +58,7 @@ export function BookChartScreen({ onChartKindChange }: Props) {
   const { user, updateBalance } = useAuth();
   const { contentPaddingBottom } = usePlayerDockState();
   const [period, setPeriod] = useState<TimePeriodKey>('all-time');
-  const [chartSort, setChartSort] = useState<ChartSortKey>('most-tipped');
+  const [chartSort, setChartSort] = useState<ChartSortKey>(DEFAULT_CHART_SORT);
   const [locationPlaceId, setLocationPlaceId] = useState<string | null>(null);
   const [selectedLocation, setSelectedLocation] = useState<ResolvedLocation | null>(
     null
@@ -67,6 +69,8 @@ export function BookChartScreen({ onChartKindChange }: Props) {
   const [showTagPanel, setShowTagPanel] = useState(false);
   const [showTimePanel, setShowTimePanel] = useState(false);
   const [showSortPanel, setShowSortPanel] = useState(false);
+  const [listenState, setListenState] = useState<ListenState>('all');
+  const [showListenPanel, setShowListenPanel] = useState(false);
   const [books, setBooks] = useState<ChartMediaItem[]>([]);
   const [topLocations, setTopLocations] = useState<ChartTopLocation[]>([]);
   const [visibleCount, setVisibleCount] = useState(CHART_PAGE_SIZE);
@@ -79,11 +83,11 @@ export function BookChartScreen({ onChartKindChange }: Props) {
     () => ({ selectedTagTerms, searchQuery, bpmFilterRange: BPM_FILTER_ALL }),
     [selectedTagTerms, searchQuery]
   );
-  const filtersActive = hasActiveChartFilters(filterState);
+  const filtersActive = hasActiveChartFilters(filterState) || listenState !== 'all';
 
   useEffect(() => {
     setVisibleCount(CHART_PAGE_SIZE);
-  }, [period, locationPlaceId, selectedTagTerms, searchQuery, chartSort, locationScope]);
+  }, [period, locationPlaceId, selectedTagTerms, searchQuery, chartSort, locationScope, listenState]);
 
   const load = useCallback(
     async (isRefresh = false) => {
@@ -94,7 +98,9 @@ export function BookChartScreen({ onChartKindChange }: Props) {
         const res = await booksAPI.getChart({
           limit: 50,
           timePeriod: period,
+          sortBy: chartSort,
           locationPlaceId: locationPlaceId ?? undefined,
+          listen: listenState,
         });
         setTopLocations(Array.isArray(res.topLocations) ? res.topLocations : []);
         setBooks(
@@ -119,7 +125,7 @@ export function BookChartScreen({ onChartKindChange }: Props) {
         setRefreshing(false);
       }
     },
-    [period, locationPlaceId]
+    [period, locationPlaceId, chartSort, listenState]
   );
 
   useFocusEffect(
@@ -137,14 +143,14 @@ export function BookChartScreen({ onChartKindChange }: Props) {
 
   const filteredBooks = useMemo(
     () =>
-      sortChartItems(filterChartMedia(books, filterState), chartSort, {
+      sortChartItems(filterChartMedia(books, filterState).filter((item) => matchesListenState(item, listenState)), chartSort, {
         getTip: (item) =>
           item.timePeriodBidValue ??
           item.globalMediaAggregate ??
           item.partyMediaAggregate ??
           0,
       }),
-    [books, filterState, chartSort]
+    [books, filterState, chartSort, listenState]
   );
 
   const visibleBooks = useMemo(
@@ -261,8 +267,14 @@ export function BookChartScreen({ onChartKindChange }: Props) {
               onClearFilters={() => {
                 setSelectedTagTerms([]);
                 setSearchQuery('');
+                setListenState('all');
               }}
               hasActiveFilters={filtersActive}
+              showListen={!!user}
+              listenState={listenState}
+              onListenStateChange={setListenState}
+              showListenPanel={showListenPanel}
+              onToggleListenPanel={() => setShowListenPanel((open) => !open)}
               searchPlaceholder="Title, author, or tag…"
               showPlayable={false}
             />

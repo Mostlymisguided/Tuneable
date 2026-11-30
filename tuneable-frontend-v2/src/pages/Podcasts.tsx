@@ -37,7 +37,12 @@ import {
   ChartSortPanel,
   ChartSortTrigger,
 } from '../components/ChartSortControl';
-import { toPodcastChartSort, type ChartSortKey } from '../utils/chartSort';
+import {
+  ListenStatePanel,
+  ListenStateTrigger,
+} from '../components/ListenStateControl';
+import type { ListenState } from '../utils/listenState';
+import { DEFAULT_CHART_SORT, toPodcastChartSort, type ChartSortKey } from '../utils/chartSort';
 import {
   formatLocation,
   getCountryPickFromLocation,
@@ -335,8 +340,10 @@ const Podcasts: React.FC = () => {
     genre: '',
     tag: '',
     timeRange: 'all',
-    sortBy: 'most-tipped' as ChartSortKey
+    sortBy: DEFAULT_CHART_SORT as ChartSortKey,
+    listen: 'all' as ListenState,
   });
+  const [showListenPanel, setShowListenPanel] = useState(false);
   const [availableFilters, setAvailableFilters] = useState({
     categories: [] as string[],
     genres: [] as string[],
@@ -413,7 +420,7 @@ const Podcasts: React.FC = () => {
     coverArt?: string;
     description?: string;
     genres?: string[];
-    totalGlobalMediaAggregate: number;
+    tuneBytes?: number;
     episodeCount: number;
   }>>([]);
   const [isLoadingTopSeries, setIsLoadingTopSeries] = useState(true);
@@ -421,7 +428,7 @@ const Podcasts: React.FC = () => {
   useEffect(() => {
     fetchChart();
     setVisibleEpisodeCount(EPISODE_PAGE_SIZE);
-  }, [filters, selectedLocation?.placeId, locationScope]);
+  }, [filters, selectedLocation?.placeId, locationScope, token]);
 
   // Fetch Spotify connection status when user is logged in
   useEffect(() => {
@@ -591,13 +598,17 @@ const Podcasts: React.FC = () => {
       params.append('timeRange', filters.timeRange);
       params.append('sortBy', toPodcastChartSort(filters.sortBy));
       params.append('limit', '50');
+      if (filters.listen && filters.listen !== 'all') params.append('listen', filters.listen);
       if (selectedLocation?.placeId) {
         params.append('locationPlaceId', selectedLocation.placeId);
         params.append('locationScope', locationScope);
       }
 
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
       const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/podcasts/chart?${params}`
+        `${import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000'}/api/podcasts/chart?${params}`,
+        { headers }
       );
 
       if (!response.ok) {
@@ -1725,17 +1736,20 @@ const Podcasts: React.FC = () => {
               }`}
             >
               <Clock className="h-4 w-4 text-purple-400 flex-shrink-0" />
-              <span className="sm:hidden">{formatTimeRangeLabel(filters.timeRange)}</span>
-              <span className="hidden sm:inline">Time</span>
-              <span className="hidden sm:inline text-xs text-purple-300 font-normal">
-                ({formatTimeRangeLabel(filters.timeRange)})
-              </span>
+              {formatTimeRangeLabel(filters.timeRange)}
             </button>
             <ChartSortTrigger
               sort={filters.sortBy}
               open={showSortPanel}
               onToggle={() => setShowSortPanel((open) => !open)}
             />
+            {user ? (
+              <ListenStateTrigger
+                state={filters.listen}
+                open={showListenPanel}
+                onToggle={() => setShowListenPanel((open) => !open)}
+              />
+            ) : null}
             <div className="relative" ref={shareDropdownRef}>
               {isMobile && 'share' in navigator ? (
                 <button
@@ -1936,6 +1950,14 @@ const Podcasts: React.FC = () => {
               )}
             </div>
           )}
+
+          {showListenPanel && user ? (
+            <ListenStatePanel
+              state={filters.listen}
+              onChange={(next) => setFilters((f) => ({ ...f, listen: next }))}
+              onHide={() => setShowListenPanel(false)}
+            />
+          ) : null}
 
           {showSortPanel && (
             <ChartSortPanel

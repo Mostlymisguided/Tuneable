@@ -6,9 +6,9 @@ const {
 } = require('../utils/chartSort');
 
 describe('chartSort', () => {
-  it('defaults unknown values to most-tipped', () => {
-    expect(normalizeChartSort('nope')).toBe('most-tipped');
-    expect(normalizeChartSort(undefined)).toBe('most-tipped');
+  it('defaults unknown values to most-tunebytes', () => {
+    expect(normalizeChartSort('nope')).toBe('most-tunebytes');
+    expect(normalizeChartSort(undefined)).toBe('most-tunebytes');
   });
 
   it('sorts most-tipped by tip total, newest as tie-break', () => {
@@ -109,7 +109,7 @@ describe('chartSort', () => {
       _id: 1,
     });
     expect(mediaChartMongoSort(undefined)).toEqual({
-      globalMediaAggregate: -1,
+      tuneBytesEarned: -1,
       createdAt: -1,
       _id: 1,
     });

@@ -19,6 +19,7 @@ export const podcastsAPI = {
     tag?: string;
     locationPlaceId?: string;
     locationScope?: string;
+    listen?: string;
   }): Promise<PodcastChartResponse> => {
     const response = await api.get<PodcastChartResponse>('/podcasts/chart', {
       params: {
@@ -30,6 +31,7 @@ export const podcastsAPI = {
         tag: params?.tag,
         locationPlaceId: params?.locationPlaceId,
         locationScope: params?.locationScope,
+        listen: params?.listen && params.listen !== 'all' ? params.listen : undefined,
       },
     });
     return response.data;

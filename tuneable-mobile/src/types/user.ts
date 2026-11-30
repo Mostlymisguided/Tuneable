@@ -154,6 +154,8 @@ export interface UserLibraryItem {
   /** Present only on the logged-in user's own library. */
   userTuneBytesEarned?: number;
   supporterCount?: number;
+  viewerTipped?: boolean;
+  viewerHeard?: boolean;
   lastBidAt?: string;
   firstBidAt?: string;
   bids?: UserLibraryBid[];

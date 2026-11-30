@@ -106,7 +106,7 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
 router.get('/:placeId/profile', optionalAuthMiddleware, async (req, res) => {
   try {
     const { placeId } = req.params;
-    const { page = 1, limit = 50, timePeriod = 'all-time', sortBy } = req.query;
+    const { page = 1, limit = 50, timePeriod = 'all-time', sortBy, listen } = req.query;
 
     if (!placeId || !String(placeId).trim()) {
       return res.status(400).json({ error: 'Place id is required' });
@@ -117,6 +117,7 @@ router.get('/:placeId/profile', optionalAuthMiddleware, async (req, res) => {
       limit,
       timePeriod,
       sortBy,
+      listenState: listen,
       authenticated: Boolean(req.user),
       viewerUserId: req.user?._id || null,
     });

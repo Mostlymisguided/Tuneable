@@ -15,12 +15,18 @@ import type { LibraryItem } from './TuneLibraryTable';
 import { getMediaProfileUrl, toMediaPathFields } from '../utils/mediaNavigation';
 import { getCanonicalTag } from '../utils/tagNormalizer';
 import { penceToPounds } from '../utils/currency';
-import { sortChartItems, type ChartSortKey } from '../utils/chartSort';
+import { DEFAULT_CHART_SORT, sortChartItems, type ChartSortKey } from '../utils/chartSort';
 import {
   ChartSortPanel,
   ChartSortTrigger,
   CHART_LIBRARY_SORT_HINT,
 } from './ChartSortControl';
+import {
+  ListenStatePanel,
+  ListenStateTrigger,
+} from './ListenStateControl';
+import { matchesListenState, type ListenState } from '../utils/listenState';
+import { useAuth } from '../contexts/AuthContext';
 import {
   ChartRefreshBar,
   PlayableEmptyState,
@@ -137,7 +143,7 @@ export interface PublicUserLibraryChartProps {
   onPlay: (item: LibraryItem, index: number, list: LibraryItem[]) => void;
   onTip: (item: LibraryItem) => void;
   emptyMessage?: string;
-  /** Creators are ranked by each track's total tips. Everyone else by their own tips. */
+  /** Creators open ranked by each track's TuneBytes. Most Tips still uses tip totals. */
   rankBy?: 'user' | 'track';
 }
 
@@ -153,10 +159,13 @@ const PublicUserLibraryChart: React.FC<PublicUserLibraryChartProps> = ({
   const [showTagFilterCloud, setShowTagFilterCloud] = useState(false);
   const [showTimeFilter, setShowTimeFilter] = useState(false);
   const [showSortPanel, setShowSortPanel] = useState(false);
+  const [showListenPanel, setShowListenPanel] = useState(false);
+  const [listenState, setListenState] = useState<ListenState>('all');
+  const { user } = useAuth();
   const [showBpmFilter, setShowBpmFilter] = useState(false);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [selectedTimePeriod, setSelectedTimePeriod] = useState<TimePeriod>('all-time');
-  const [chartSort, setChartSort] = useState<ChartSortKey>('most-tipped');
+  const [chartSort, setChartSort] = useState<ChartSortKey>(DEFAULT_CHART_SORT);
   const [bpmFilterRange, setBpmFilterRange] = useState(BPM_FILTER_ALL);
   const [searchQuery, setSearchQuery] = useState('');
   const [topTagsExpanded, setTopTagsExpanded] = useState(false);
@@ -174,7 +183,7 @@ const PublicUserLibraryChart: React.FC<PublicUserLibraryChartProps> = ({
 
   useEffect(() => {
     setVisibleCount(MEDIA_PAGE_SIZE);
-  }, [selectedTags, selectedTimePeriod, bpmFilterRange, searchQuery, items, chartSort, playableOnly]);
+  }, [selectedTags, selectedTimePeriod, bpmFilterRange, searchQuery, items, chartSort, playableOnly, listenState]);
 
   const topTags = useMemo(() => {
     const totals: Record<string, number> = {};
@@ -215,6 +224,10 @@ const PublicUserLibraryChart: React.FC<PublicUserLibraryChartProps> = ({
       });
     }
 
+    if (listenState !== 'all') {
+      list = list.filter((item) => matchesListenState(item, listenState));
+    }
+
     return sortChartItems(list, chartSort, {
       getDate: (item) => (rankBy === 'track' ? (item.createdAt || item.lastBidAt) : item.lastBidAt),
       getTip: (item) =>
@@ -222,7 +235,7 @@ const PublicUserLibraryChart: React.FC<PublicUserLibraryChartProps> = ({
           ? (item.globalMediaAggregate || 0)
           : (item.globalUserMediaAggregate || 0),
     });
-  }, [items, selectedTags, selectedTimePeriod, bpmFilterRange, searchQuery, chartSort, rankBy]);
+  }, [items, selectedTags, selectedTimePeriod, bpmFilterRange, searchQuery, chartSort, rankBy, listenState]);
 
   const chartRanks = useMemo(
     () => buildChartRankMap(filteredItems, (item) => item.mediaUuid || item.mediaId),
@@ -297,17 +310,20 @@ const PublicUserLibraryChart: React.FC<PublicUserLibraryChartProps> = ({
             }`}
           >
             <Clock className="h-4 w-4 text-purple-400 flex-shrink-0" />
-            <span className="sm:hidden">{formatTimePeriodLabel(selectedTimePeriod)}</span>
-            <span className="hidden sm:inline">Time</span>
-            <span className="hidden sm:inline text-xs text-purple-300 font-normal">
-              ({formatTimePeriodLabel(selectedTimePeriod)})
-            </span>
+            {formatTimePeriodLabel(selectedTimePeriod)}
           </button>
           <ChartSortTrigger
             sort={chartSort}
             open={showSortPanel}
             onToggle={() => setShowSortPanel((open) => !open)}
           />
+          {user ? (
+            <ListenStateTrigger
+              state={listenState}
+              open={showListenPanel}
+              onToggle={() => setShowListenPanel((open) => !open)}
+            />
+          ) : null}
           <button
             type="button"
             onClick={() => setShowBpmFilter((open) => !open)}
@@ -318,11 +334,7 @@ const PublicUserLibraryChart: React.FC<PublicUserLibraryChartProps> = ({
             }`}
           >
             <Gauge className="h-4 w-4 text-purple-400 flex-shrink-0" />
-            <span className="sm:hidden">{formatBpmFilterLabel(bpmFilterRange)}</span>
-            <span className="hidden sm:inline">BPM</span>
-            <span className="hidden sm:inline text-xs text-purple-300 font-normal">
-              ({formatBpmFilterLabel(bpmFilterRange)})
-            </span>
+            {formatBpmFilterLabel(bpmFilterRange)}
           </button>
           <PlayableFilterTrigger
             playableOnly={playableOnly}
@@ -458,6 +470,14 @@ const PublicUserLibraryChart: React.FC<PublicUserLibraryChartProps> = ({
             </div>
           </div>
         )}
+
+        {showListenPanel && user ? (
+          <ListenStatePanel
+            state={listenState}
+            onChange={setListenState}
+            onHide={() => setShowListenPanel(false)}
+          />
+        ) : null}
 
         {showSortPanel && (
           <ChartSortPanel

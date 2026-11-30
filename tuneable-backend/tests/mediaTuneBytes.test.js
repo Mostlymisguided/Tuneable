@@ -1,5 +1,11 @@
 const mongoose = require('mongoose');
-const { mediaIdKey, tuneBytesFor, displayedProfileTuneBytes, libraryTuneByteFields } = require('../utils/mediaTuneBytes');
+const {
+  mediaIdKey,
+  tuneBytesFor,
+  displayedProfileTuneBytes,
+  libraryTuneByteFields,
+  rankIdListByTuneBytes,
+} = require('../utils/mediaTuneBytes');
 
 describe('mediaTuneBytes', () => {
   it('reads a media total from object ids and nested ids', () => {
@@ -18,6 +24,19 @@ describe('mediaTuneBytes', () => {
     expect(mediaIdKey({ _id: objectId })).toBe('507f1f77bcf86cd799439011');
     expect(mediaIdKey(null)).toBeNull();
     expect(mediaIdKey('')).toBeNull();
+  });
+});
+
+describe('rankIdListByTuneBytes', () => {
+  it('orders by tune bytes and keeps zero totals when asked', () => {
+    const totals = new Map([
+      ['a', 4],
+      ['c', 9],
+    ]);
+    expect(rankIdListByTuneBytes(['b', 'a', 'c'], totals).map((row) => row.mediaId))
+      .toEqual(['c', 'a', 'b']);
+    expect(rankIdListByTuneBytes(['b', 'a', 'c'], totals, { keepZero: false }).map((row) => row.mediaId))
+      .toEqual(['c', 'a']);
   });
 });
 

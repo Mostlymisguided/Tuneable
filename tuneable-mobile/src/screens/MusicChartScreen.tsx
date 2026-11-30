@@ -22,6 +22,7 @@ import { GlobalChartHero } from '@/src/components/GlobalChartHero';
 import { TipSheet } from '@/src/components/TipSheet';
 import { mediaAPI } from '@/src/api/media';
 import { partyAPI } from '@/src/api/party';
+import { matchesListenState, type ListenState } from '@/src/lib/listenState';
 import { useAuth } from '@/src/auth/AuthContext';
 import { usePlayerDockState } from '@/src/hooks/usePlayerDock';
 import { usePlayableOnly } from '@/src/hooks/usePlayableOnly';
@@ -35,6 +36,7 @@ import {
 import { buildChartRankMap } from '@/src/lib/playableFilterPref';
 import {
   chartReleaseDate,
+  DEFAULT_CHART_SORT,
   sortChartItems,
   type ChartSortKey,
 } from '@/src/lib/chartSort';
@@ -70,7 +72,7 @@ export function MusicChartScreen({ onChartKindChange }: Props) {
   const { user, updateBalance } = useAuth();
   const { contentPaddingBottom } = usePlayerDockState();
   const [period, setPeriod] = useState<TimePeriodKey>('all-time');
-  const [chartSort, setChartSort] = useState<ChartSortKey>('most-tipped');
+  const [chartSort, setChartSort] = useState<ChartSortKey>(DEFAULT_CHART_SORT);
   const [locationPlaceId, setLocationPlaceId] = useState<string | null>(null);
   const [selectedLocation, setSelectedLocation] = useState<ResolvedLocation | null>(
     null
@@ -84,6 +86,8 @@ export function MusicChartScreen({ onChartKindChange }: Props) {
   const [showTimePanel, setShowTimePanel] = useState(false);
   const [showSortPanel, setShowSortPanel] = useState(false);
   const [showBpmPanel, setShowBpmPanel] = useState(false);
+  const [listenState, setListenState] = useState<ListenState>('all');
+  const [showListenPanel, setShowListenPanel] = useState(false);
   const [media, setMedia] = useState<ChartMediaItem[]>([]);
   const [topLocations, setTopLocations] = useState<ChartTopLocation[]>([]);
   const [serverHiddenCount, setServerHiddenCount] = useState<number | null>(null);
@@ -101,11 +105,11 @@ export function MusicChartScreen({ onChartKindChange }: Props) {
     [selectedTagTerms, searchQuery, bpmFilterRange]
   );
 
-  const filtersActive = hasActiveChartFilters(filterState);
+  const filtersActive = hasActiveChartFilters(filterState) || listenState !== 'all';
 
   useEffect(() => {
     setVisibleCount(CHART_PAGE_SIZE);
-  }, [period, locationPlaceId, selectedTagTerms, searchQuery, bpmFilterRange, chartSort, locationScope, playableOnly]);
+  }, [period, locationPlaceId, selectedTagTerms, searchQuery, bpmFilterRange, chartSort, locationScope, playableOnly, listenState]);
 
   useEffect(() => {
     const handle = setTimeout(() => setDebouncedSearchQuery(searchQuery.trim()), 300);
@@ -123,6 +127,7 @@ export function MusicChartScreen({ onChartKindChange }: Props) {
         sortBy: chartSort,
         playableOnly,
         q: debouncedSearchQuery,
+        listen: listenState,
       });
       setMedia(res.media ?? []);
       setTopLocations(Array.isArray(res.topLocations) ? res.topLocations : []);
@@ -137,7 +142,7 @@ export function MusicChartScreen({ onChartKindChange }: Props) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [period, locationPlaceId, chartSort, locationScope, playableOnly, debouncedSearchQuery]);
+  }, [period, locationPlaceId, chartSort, locationScope, playableOnly, debouncedSearchQuery, listenState]);
 
   useFocusEffect(
     useCallback(() => {
@@ -157,11 +162,11 @@ export function MusicChartScreen({ onChartKindChange }: Props) {
 
   const matchingMedia = useMemo(
     () =>
-      sortChartItems(filterChartMedia(media, filterState), chartSort, {
+      sortChartItems(filterChartMedia(media, filterState).filter((item) => matchesListenState(item, listenState)), chartSort, {
         getTip: (item) => getChartTipPence(item, period),
         getReleaseDate: (item) => chartReleaseDate(item),
       }),
-    [media, filterState, chartSort, period]
+    [media, filterState, chartSort, period, listenState]
   );
 
   const chartRanks = useMemo(
@@ -199,6 +204,7 @@ export function MusicChartScreen({ onChartKindChange }: Props) {
     setSelectedTagTerms([]);
     setSearchQuery('');
     setBpmFilterRange(BPM_FILTER_ALL);
+    setListenState('all');
   };
 
   const onPlayItem = (item: ChartMediaItem) => {
@@ -313,6 +319,11 @@ export function MusicChartScreen({ onChartKindChange }: Props) {
               showPlayable
               playableOnly={playableOnly}
               onPlayableOnlyChange={setPlayableOnly}
+              showListen={!!user}
+              listenState={listenState}
+              onListenStateChange={setListenState}
+              showListenPanel={showListenPanel}
+              onToggleListenPanel={() => setShowListenPanel((open) => !open)}
             />
 
             {playableCount > 0 ? (

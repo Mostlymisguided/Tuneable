@@ -16,9 +16,11 @@ import {
 } from '@/src/lib/chartFilters';
 import {
   CHART_LIBRARY_SORT_HINT,
+  DEFAULT_CHART_SORT,
   sortChartItems,
   type ChartSortKey,
 } from '@/src/lib/chartSort';
+import { matchesListenState, type ListenState } from '@/src/lib/listenState';
 import { isUploadPlayable, isWrittenMedia, mediaId } from '@/src/lib/media';
 import { buildChartRankMap } from '@/src/lib/playableFilterPref';
 import { useMusicPlayerStore } from '@/src/stores/musicPlayerStore';
@@ -78,6 +80,8 @@ function toChartMediaItem(item: UserLibraryItem): ChartMediaItem {
     playabilityBlockReason: item.playabilityBlockReason,
     partyMediaAggregate: item.globalUserMediaAggregate ?? 0,
     globalMediaAggregate: item.globalMediaAggregate ?? 0,
+    viewerTipped: item.viewerTipped,
+    viewerHeard: item.viewerHeard,
     tuneBytesEarned: item.tuneBytesEarned ?? 0,
     userTuneBytesEarned: item.userTuneBytesEarned,
     supporterCount: item.supporterCount,
@@ -169,7 +173,7 @@ export function UserLibrarySection({
 }: Props) {
   const [period, setPeriod] = useState<TimePeriodKey>('all-time');
   const [chartSort, setChartSort] = useState<ChartSortKey>(
-    sortBy === 'recent' ? 'newest' : 'most-tipped'
+    sortBy === 'recent' ? 'newest' : DEFAULT_CHART_SORT
   );
   const [selectedTagTerms, setSelectedTagTerms] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -178,6 +182,8 @@ export function UserLibrarySection({
   const [showTimePanel, setShowTimePanel] = useState(false);
   const [showSortPanel, setShowSortPanel] = useState(false);
   const [showBpmPanel, setShowBpmPanel] = useState(false);
+  const [listenState, setListenState] = useState<ListenState>('all');
+  const [showListenPanel, setShowListenPanel] = useState(false);
   const [visibleCount, setVisibleCount] = useState(LIBRARY_PAGE_SIZE);
   const [tipTarget, setTipTarget] = useState<UserLibraryItem | null>(null);
   const setQueueAndPlay = useMusicPlayerStore((s) => s.setQueueAndPlay);
@@ -195,7 +201,7 @@ export function UserLibrarySection({
 
   useEffect(() => {
     setVisibleCount(LIBRARY_PAGE_SIZE);
-  }, [period, selectedTagTerms, searchQuery, bpmFilterRange, items, chartSort, playableOnly]);
+  }, [period, selectedTagTerms, searchQuery, bpmFilterRange, items, chartSort, playableOnly, listenState]);
 
   const periodFiltered = useMemo(() => {
     return showTime
@@ -214,17 +220,19 @@ export function UserLibrarySection({
   );
 
   const matching = useMemo(() => {
-    const list = filterChartMedia(chartItems, filterState);
+    const list = filterChartMedia(chartItems, filterState).filter((item) =>
+      matchesListenState(item, listenState)
+    );
     const effectiveSort: ChartSortKey = showTime
       ? chartSort
       : sortBy === 'recent'
         ? 'newest'
-        : 'most-tipped';
+        : DEFAULT_CHART_SORT;
     return sortChartItems(list, effectiveSort, {
       getDate: (item) => item.lastBidAt,
       getTip: (item) => item.partyMediaAggregate ?? 0,
     });
-  }, [chartItems, filterState, chartSort, showTime, sortBy]);
+  }, [chartItems, filterState, chartSort, showTime, sortBy, listenState]);
 
   const chartRanks = useMemo(
     () => buildChartRankMap(matching, mediaId),
@@ -249,12 +257,13 @@ export function UserLibrarySection({
     [filtered]
   );
 
-  const filtersActive = hasActiveChartFilters(filterState);
+  const filtersActive = hasActiveChartFilters(filterState) || listenState !== 'all';
 
   const clearClientFilters = () => {
     setSelectedTagTerms([]);
     setSearchQuery('');
     setBpmFilterRange(BPM_FILTER_ALL);
+    setListenState('all');
   };
 
   const playItem = (item: ChartMediaItem) => {
@@ -394,6 +403,11 @@ export function UserLibrarySection({
           showPlayable
           playableOnly={playableOnly}
           onPlayableOnlyChange={setPlayableOnly}
+          showListen={!!user}
+          listenState={listenState}
+          onListenStateChange={setListenState}
+          showListenPanel={showListenPanel}
+          onToggleListenPanel={() => setShowListenPanel((open) => !open)}
         />
       ) : null}
 

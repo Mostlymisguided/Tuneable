@@ -70,6 +70,8 @@ export interface PodcastEpisode {
   enclosure?: { url?: string; type?: string };
   /** Signed-in viewer has an active tip on this episode. */
   viewerTipped?: boolean;
+  /** Signed-in viewer has a qualified play on this episode. */
+  viewerHeard?: boolean;
   bids?: PodcastEpisodeBid[];
   source?: PodcastCatalogSource;
   isExternal?: boolean;

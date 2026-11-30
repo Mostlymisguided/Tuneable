@@ -14,8 +14,20 @@ const {
   normalizeSources,
 } = require('./mediaPlayability');
 const { normalizeChartSort, mediaChartMongoSort, sortChartItems, chartReleaseDate } = require('./chartSort');
-const { sumConfirmedTuneBytesByMediaId, tuneBytesFor } = require('./mediaTuneBytes');
-const { stampViewerTipped } = require('./viewerTipped');
+const {
+  sumConfirmedTuneBytesByMediaId,
+  tuneBytesFor,
+  rankMediaByConfirmedTuneBytes,
+  rankIdListByTuneBytes,
+} = require('./mediaTuneBytes');
+const {
+  normalizeListenState,
+  loadViewerListenIndex,
+  andListenFilter,
+  restrictIdList,
+  allowsViewerRecentTips,
+  stampViewerListen,
+} = require('./listenState');
 const {
   normalizeLocationScope,
   locationScopeIncludesOrigin,
@@ -739,27 +751,29 @@ async function fetchAllTimeGlobalChart({
   supportersLimit = DEFAULT_SUPPORTERS_LIMIT,
   limit = null,
   offset = 0,
-  sortBy = 'most-tipped',
+  sortBy = 'most-tunebytes',
   playableOnly = true,
   search = '',
+  listenState = 'all',
 } = {}) {
   const startTime = Date.now();
   const chartSort = normalizeChartSort(sortBy);
+  const listen = normalizeListenState(listenState);
+  const listenIndex = listen === 'all' ? null : await loadViewerListenIndex(userId);
   const chartLimit = effectiveChartLimit(limit);
   const startOffset = typeof offset === 'number' && offset > 0 ? offset : 0;
   const textClause = chartTextSearchClause(search);
-  const baseFilter = chartTunesFilter({
-    playableOnly,
-    extra: {
-      ...ALL_TIME_CHART_EXTRA,
-      ...(textClause || {}),
-    },
-  });
+  const catalogExtra = {
+    ...ALL_TIME_CHART_EXTRA,
+    ...(textClause || {}),
+  };
+  const baseFilter = andListenFilter(
+    chartTunesFilter({ playableOnly, extra: catalogExtra }),
+    listen,
+    listenIndex
+  );
   const hiddenCountPromise = countHiddenCatalogTunes({
-    extra: {
-      ...ALL_TIME_CHART_EXTRA,
-      ...(textClause || {}),
-    },
+    extra: andListenFilter(catalogExtra, listen, listenIndex),
     playableOnly,
   });
 
@@ -767,7 +781,9 @@ async function fetchAllTimeGlobalChart({
   // is searchable / show-more-reachable instead of falling off the top-250 cut.
   // A text search already queries the full tipped catalog, so don't pad it
   // with unrelated recent tunes.
-  const reserveRecent = !textClause && chartSort === 'most-tipped' && startOffset === 0;
+  const reserveRecent = !textClause
+    && (chartSort === 'most-tipped' || chartSort === 'most-tunebytes')
+    && startOffset === 0;
   const recentLimit = reserveRecent ? Math.min(RECENT_TIPPED_RESERVE, chartLimit) : 0;
   const primaryLimit = chartLimit - recentLimit;
 
@@ -778,6 +794,19 @@ async function fetchAllTimeGlobalChart({
       ? orderDocsByIds(
         await withChartPopulate(Media.find({ _id: { $in: releaseIds } })),
         releaseIds
+      )
+      : [];
+  } else if (chartSort === 'most-tunebytes') {
+    const ranked = await rankMediaByConfirmedTuneBytes({
+      mediaMatch: baseFilter,
+      skip: startOffset,
+      limit: primaryLimit,
+    });
+    const rankedIds = ranked.map((row) => row.mediaId);
+    mediaList = rankedIds.length
+      ? orderDocsByIds(
+        await withChartPopulate(Media.find({ _id: { $in: rankedIds } })),
+        rankedIds
       )
       : [];
   } else {
@@ -793,13 +822,17 @@ async function fetchAllTimeGlobalChart({
     const existingIds = mediaList.map((m) => m._id);
     const recent = await withChartPopulate(
       Media.find(
-        chartTunesFilter({
-          playableOnly,
-          extra: {
-            ...ALL_TIME_CHART_EXTRA,
-            ...(existingIds.length ? { _id: { $nin: existingIds } } : {}),
-          },
-        })
+        andListenFilter(
+          chartTunesFilter({
+            playableOnly,
+            extra: {
+              ...ALL_TIME_CHART_EXTRA,
+              ...(existingIds.length ? { _id: { $nin: existingIds } } : {}),
+            },
+          }),
+          listen,
+          listenIndex
+        )
       )
         .sort({ createdAt: -1, globalMediaAggregate: -1 })
         .limit(recentLimit)
@@ -807,7 +840,7 @@ async function fetchAllTimeGlobalChart({
     mediaList.push(...recent);
   }
 
-  if (!textClause) {
+  if (!textClause && allowsViewerRecentTips(listen)) {
     const viewerRecent = await fetchViewerRecentTippedMedia({
       userId,
       existingIds: mediaList.map((m) => m._id),
@@ -896,7 +929,7 @@ async function fetchAllTimeGlobalChart({
   const [topLocations, hiddenCount, media] = await Promise.all([
     computeTopLocations({ startDate: null }),
     hiddenCountPromise,
-    stampViewerTipped(chartMedia, userId),
+    stampViewerListen(chartMedia, userId),
   ]);
 
   return {
@@ -933,8 +966,9 @@ function mediaOriginPlaceMatch(locationPlaceId) {
  * - in (default): tips from tippers in that place AND/OR media originating there
  * - from: media originating from that place (primaryLocation) only
  * - supported-by: tips from tippers in that place only, ranked by local tip volume
- * In/from are ranked by global tip aggregate within the filtered set (period tips
- * when time-scoped; stored globalMediaAggregate for all-time).
+ * In/from default to TuneBytes within the filtered set (period awards when
+ * time-scoped; all confirmed awards for all-time). Most Tips still uses tip
+ * volume (period tips, or stored globalMediaAggregate for all-time).
  */
 async function fetchPeriodGlobalChart({
   timePeriod = 'today',
@@ -944,12 +978,14 @@ async function fetchPeriodGlobalChart({
   supportersLimit = DEFAULT_SUPPORTERS_LIMIT,
   limit = null,
   offset = 0,
-  sortBy = 'most-tipped',
+  sortBy = 'most-tunebytes',
   playableOnly = true,
   search = '',
+  listenState = 'all',
 } = {}) {
   const startTime = Date.now();
   const chartSort = normalizeChartSort(sortBy);
+  const listen = normalizeListenState(listenState);
   const textClause = chartTextSearchClause(search);
   const scope = normalizeLocationScope(locationScope);
   const startDate = getPeriodStartDate(timePeriod);
@@ -968,6 +1004,7 @@ async function fetchPeriodGlobalChart({
       sortBy: chartSort,
       playableOnly,
       search,
+      listenState: listen,
     });
   }
 
@@ -1042,6 +1079,11 @@ async function fetchPeriodGlobalChart({
     matchingMediaIds = matchingMediaIds.filter((id) => matchedIds.has(id.toString()));
   }
 
+  if (listen !== 'all') {
+    const listenIndex = await loadViewerListenIndex(userId);
+    matchingMediaIds = restrictIdList(matchingMediaIds, listen, listenIndex);
+  }
+
   if (matchingMediaIds.length === 0) {
     return {
       media: [],
@@ -1101,8 +1143,79 @@ async function fetchPeriodGlobalChart({
     candidateIds = [...idSet].filter((id) => placeId || (mediaBidValues[id] || 0) > 0);
   }
 
+  let scopedBidIds = null;
   let mediaList;
-  if (dateSort || useStoredGlobalAggregate) {
+  if (chartSort === 'most-tunebytes' && !dateSort) {
+    if (rankByLocalTips) {
+      const localBids = await Bid.find({
+        status: 'active',
+        mediaId: { $in: toObjectIds(candidateIds) },
+        bidderLocationAncestorIds: placeId,
+        ...(startDate ? { createdAt: { $gte: startDate } } : {}),
+      }).select('_id').lean();
+      scopedBidIds = localBids.map((bid) => bid._id);
+    }
+    const tuneByteTotals = await sumConfirmedTuneBytesByMediaId(candidateIds, {
+      startDate: startDate || null,
+      bidIds: scopedBidIds,
+    });
+    const recentReserve = !textClause && startOffset === 0
+      ? Math.min(RECENT_TIPPED_RESERVE, chartLimit)
+      : 0;
+    let reservedRecentIds = [];
+    if (recentReserve > 0) {
+      const recentDocs = await Media.find(chartTunesFilter({
+        playableOnly,
+        extra: {
+          _id: { $in: candidateIds },
+          status: { $ne: 'vetoed' },
+        },
+      }))
+        .select('_id')
+        .sort({ createdAt: -1 })
+        .limit(recentReserve)
+        .lean();
+      reservedRecentIds = recentDocs.map((doc) => doc._id.toString());
+    }
+    const recentIdSet = new Set(reservedRecentIds);
+    const ranked = rankIdListByTuneBytes(
+      candidateIds.filter((id) => !recentIdSet.has(String(id))),
+      tuneByteTotals,
+      {
+        skip: startOffset,
+        limit: Math.max(chartLimit - reservedRecentIds.length, 0),
+        keepZero: Boolean(placeId) && !rankByLocalTips,
+      }
+    );
+    const rankedIds = [...ranked.map((row) => row.mediaId), ...reservedRecentIds];
+    const fetched = rankedIds.length
+      ? await Media.find(chartTunesFilter({
+        playableOnly,
+        extra: {
+          _id: { $in: rankedIds },
+          status: { $ne: 'vetoed' },
+        },
+      }))
+        .select(MEDIA_CHART_SELECT)
+        .populate('globalMediaBidTopUser', USER_PUBLIC_SELECT)
+        .populate('globalMediaAggregateTopUser', USER_PUBLIC_SELECT)
+        .populate('addedBy', 'username profilePic uuid')
+        .lean()
+      : [];
+    const order = new Map(rankedIds.map((id, index) => [String(id), index]));
+    fetched.sort(
+      (a, b) => (order.get(a._id.toString()) ?? 0) - (order.get(b._id.toString()) ?? 0)
+    );
+    mediaList = fetched.map((media) => {
+      const id = media._id.toString();
+      return {
+        media,
+        timePeriodBidValue: useStoredGlobalAggregate
+          ? media.globalMediaAggregate || 0
+          : mediaBidValues[id] || 0,
+      };
+    });
+  } else if (dateSort || useStoredGlobalAggregate) {
     const pageFilter = chartTunesFilter({
       playableOnly,
       extra: {
@@ -1189,7 +1302,7 @@ async function fetchPeriodGlobalChart({
     });
   }
 
-  if (startOffset === 0) {
+  if (startOffset === 0 && allowsViewerRecentTips(listen)) {
     const viewerRecent = await fetchViewerRecentTippedMedia({
       userId,
       existingIds: mediaList.map((row) => row.media._id),
@@ -1205,7 +1318,10 @@ async function fetchPeriodGlobalChart({
   }
 
   const periodTuneBytes = await sumConfirmedTuneBytesByMediaId(
-    mediaList.map((row) => row.media._id)
+    mediaList.map((row) => row.media._id),
+    chartSort === 'most-tunebytes'
+      ? { startDate: startDate || null, bidIds: scopedBidIds }
+      : {}
   );
   mediaList = mediaList.map((row) => ({
     ...row,
@@ -1285,7 +1401,7 @@ async function fetchPeriodGlobalChart({
   });
 
   return {
-    media: await stampViewerTipped(chartMedia, userId),
+    media: await stampViewerListen(chartMedia, userId),
     topLocations: await computeTopLocations({ startDate }),
     meta: {
       count: chartMedia.length,

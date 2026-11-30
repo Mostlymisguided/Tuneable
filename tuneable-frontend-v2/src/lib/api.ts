@@ -642,7 +642,7 @@ export const partyAPI = {
     return response.data;
   },
   
-  getMediaSortedByTime: async (partyId: string, timePeriod: string, options?: { locationPlaceId?: string; locationScope?: string; sortBy?: string; playableOnly?: boolean; q?: string }) => {
+  getMediaSortedByTime: async (partyId: string, timePeriod: string, options?: { locationPlaceId?: string; locationScope?: string; sortBy?: string; playableOnly?: boolean; q?: string; listen?: string }) => {
     const params: Record<string, string> = {};
     if (options?.locationPlaceId) {
       params.locationPlaceId = options.locationPlaceId;
@@ -658,6 +658,9 @@ export const partyAPI = {
     }
     if (options?.q && options.q.trim().length >= 2) {
       params.q = options.q.trim();
+    }
+    if (options?.listen && options.listen !== 'all') {
+      params.listen = options.listen;
     }
     const response = await api.get(`/parties/${partyId}/media/sorted/${timePeriod}`, { params });
     return response.data;
@@ -1377,7 +1380,7 @@ export const tagAPI = {
   },
   getProfile: async (
     slug: string,
-    params?: { page?: number; limit?: number; timePeriod?: string; type?: 'music' | 'podcast'; sortBy?: string }
+    params?: { page?: number; limit?: number; timePeriod?: string; type?: 'music' | 'podcast'; sortBy?: string; listen?: string }
   ) => {
     const response = await api.get(`/tags/${encodeURIComponent(slug)}/profile`, { params });
     return response.data as {
@@ -1573,7 +1576,7 @@ export const locationAPI = {
     };
   },
 
-  getProfile: async (placeId: string, params?: { page?: number; limit?: number; timePeriod?: string; sortBy?: string }) => {
+  getProfile: async (placeId: string, params?: { page?: number; limit?: number; timePeriod?: string; sortBy?: string; listen?: string }) => {
     const response = await api.get(`/locations/${encodeURIComponent(placeId)}/profile`, { params });
     return response.data;
   },
@@ -3593,9 +3596,11 @@ export const booksAPI = {
   getChart: async (params?: {
     limit?: number;
     timePeriod?: string;
+    sortBy?: string;
     locationPlaceId?: string;
     locationScope?: string;
     tag?: string;
+    listen?: string;
   }) => {
     const response = await api.get('/books/chart', { params });
     return response.data as {

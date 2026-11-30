@@ -18,6 +18,7 @@ import { PodcastEpisodeRow } from '@/src/components/PodcastEpisodeRow';
 import { TipSheet } from '@/src/components/TipSheet';
 import { mediaAPI } from '@/src/api/media';
 import { podcastsAPI } from '@/src/api/podcasts';
+import { matchesListenState, type ListenState } from '@/src/lib/listenState';
 import { useAuth } from '@/src/auth/AuthContext';
 import { usePlayerDockState } from '@/src/hooks/usePlayerDock';
 import {
@@ -36,6 +37,7 @@ import {
   seriesTitle,
 } from '@/src/lib/podcast';
 import {
+  DEFAULT_CHART_SORT,
   sortChartItems,
   toPodcastChartSort,
   type ChartSortKey,
@@ -59,7 +61,7 @@ export function PodcastChartScreen({ onChartKindChange }: Props) {
   const { user, updateBalance } = useAuth();
   const { contentPaddingBottom } = usePlayerDockState();
   const [period, setPeriod] = useState<PodcastTimeRangeKey>('all');
-  const [chartSort, setChartSort] = useState<ChartSortKey>('most-tipped');
+  const [chartSort, setChartSort] = useState<ChartSortKey>(DEFAULT_CHART_SORT);
   const [locationPlaceId, setLocationPlaceId] = useState<string | null>(null);
   const [selectedLocation, setSelectedLocation] = useState<ResolvedLocation | null>(
     null
@@ -70,6 +72,8 @@ export function PodcastChartScreen({ onChartKindChange }: Props) {
   const [showTagPanel, setShowTagPanel] = useState(false);
   const [showTimePanel, setShowTimePanel] = useState(false);
   const [showSortPanel, setShowSortPanel] = useState(false);
+  const [listenState, setListenState] = useState<ListenState>('all');
+  const [showListenPanel, setShowListenPanel] = useState(false);
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([]);
   const [topLocations, setTopLocations] = useState<ChartTopLocation[]>([]);
   const [visibleCount, setVisibleCount] = useState(PODCAST_CHART_PAGE_SIZE);
@@ -84,11 +88,11 @@ export function PodcastChartScreen({ onChartKindChange }: Props) {
     [selectedTagTerms, searchQuery]
   );
 
-  const filtersActive = hasActivePodcastFilters(filterState);
+  const filtersActive = hasActivePodcastFilters(filterState) || listenState !== 'all';
 
   useEffect(() => {
     setVisibleCount(PODCAST_CHART_PAGE_SIZE);
-  }, [period, locationPlaceId, selectedTagTerms, searchQuery, chartSort, locationScope]);
+  }, [period, locationPlaceId, selectedTagTerms, searchQuery, chartSort, locationScope, listenState]);
 
   const load = useCallback(
     async (isRefresh = false) => {
@@ -102,6 +106,7 @@ export function PodcastChartScreen({ onChartKindChange }: Props) {
           sortBy: toPodcastChartSort(chartSort),
           locationPlaceId: locationPlaceId ?? undefined,
           locationScope: locationPlaceId ? locationScope : undefined,
+          listen: listenState,
         });
         setEpisodes(res.episodes ?? []);
         setTopLocations(Array.isArray(res.topLocations) ? res.topLocations : []);
@@ -114,7 +119,7 @@ export function PodcastChartScreen({ onChartKindChange }: Props) {
         setRefreshing(false);
       }
     },
-    [period, locationPlaceId, chartSort, locationScope]
+    [period, locationPlaceId, chartSort, locationScope, listenState]
   );
 
   useFocusEffect(
@@ -135,11 +140,11 @@ export function PodcastChartScreen({ onChartKindChange }: Props) {
 
   const filteredEpisodes = useMemo(
     () =>
-      sortChartItems(filterPodcastEpisodes(episodes, filterState), chartSort, {
+      sortChartItems(filterPodcastEpisodes(episodes, filterState).filter((item) => matchesListenState(item, listenState)), chartSort, {
         getDate: (item) => item.releaseDate || item.publishedAt,
         getTip: (item) => item.globalMediaAggregate ?? 0,
       }),
-    [episodes, filterState, chartSort]
+    [episodes, filterState, chartSort, listenState]
   );
 
   const visibleEpisodes = useMemo(
@@ -160,6 +165,7 @@ export function PodcastChartScreen({ onChartKindChange }: Props) {
   const clearClientFilters = () => {
     setSelectedTagTerms([]);
     setSearchQuery('');
+    setListenState('all');
   };
 
   const onPlayItem = (episode: PodcastEpisode) => {
@@ -264,6 +270,11 @@ export function PodcastChartScreen({ onChartKindChange }: Props) {
               onToggleTimePanel={() => setShowTimePanel((open) => !open)}
               onClearFilters={clearClientFilters}
               hasActiveFilters={filtersActive}
+              showListen={!!user}
+              listenState={listenState}
+              onListenStateChange={setListenState}
+              showListenPanel={showListenPanel}
+              onToggleListenPanel={() => setShowListenPanel((open) => !open)}
               searchPlaceholder="Title, series, or tag…"
               onSearchSubmit={() => {
                 const q = searchQuery.trim();

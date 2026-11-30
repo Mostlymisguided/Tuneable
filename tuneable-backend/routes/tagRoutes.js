@@ -85,7 +85,7 @@ router.get('/popular', async (req, res) => {
 router.get('/:slug/profile', optionalAuthMiddleware, async (req, res) => {
   try {
     const { slug } = req.params;
-    const { page = 1, limit = 50, timePeriod = 'all-time', type, sortBy } = req.query;
+    const { page = 1, limit = 50, timePeriod = 'all-time', type, sortBy, listen } = req.query;
 
     if (!slug || !String(slug).trim()) {
       return res.status(400).json({ error: 'Tag slug is required' });
@@ -97,6 +97,7 @@ router.get('/:slug/profile', optionalAuthMiddleware, async (req, res) => {
       timePeriod,
       type,
       sortBy,
+      listenState: listen,
       authenticated: Boolean(req.user),
       viewerUserId: req.user?._id || null,
     });

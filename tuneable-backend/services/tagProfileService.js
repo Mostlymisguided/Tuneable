@@ -10,7 +10,12 @@ const {
 } = require('../utils/tagNormalizer');
 const { generateSlug, getExistingTagParty } = require('./tagPartyService');
 const { loadBidsByMediaId } = require('./relatedMediaService');
-const { stampViewerTipped } = require('../utils/viewerTipped');
+const {
+  normalizeListenState,
+  loadViewerListenIndex,
+  filterItemsByListenState,
+  stampViewerListen,
+} = require('../utils/listenState');
 const { getPeriodStartDate } = require('../utils/globalPartyChart');
 const { enrichMediaWithPlayability } = require('../utils/mediaPlayability');
 const { normalizeChartSort, sortChartItems, chartReleaseDate } = require('../utils/chartSort');
@@ -681,9 +686,9 @@ async function findPodcastMediaForTag({ displayName, canonicalTag, selectFields 
 }
 
 /**
- * Fetch tag profile: media ranked by tip aggregate, stats, related party.
+ * Fetch tag profile: media ranked by TuneBytes, stats, related party.
  */
-async function getTagProfile(rawSlug, { page = 1, limit = 50, timePeriod = 'all-time', type, sortBy = 'most-tipped', authenticated = false, viewerUserId = null } = {}) {
+async function getTagProfile(rawSlug, { page = 1, limit = 50, timePeriod = 'all-time', type, sortBy = 'most-tunebytes', listenState = 'all', authenticated = false, viewerUserId = null } = {}) {
   const resolved = await resolveTagFromSlug(rawSlug);
   if (!resolved) {
     const err = new Error('Tag not found');
@@ -730,7 +735,16 @@ async function getTagProfile(rawSlug, { page = 1, limit = 50, timePeriod = 'all-
     ? await rankMatchedMediaByPeriod(matched, startDate)
     : matched;
 
-  const ordered = sortChartItems(ranked, chartSort, {
+  const tuneBytesByMedia = await sumConfirmedTuneBytesByMediaId(
+    ranked.map((m) => m._id),
+    { startDate: startDate || null }
+  );
+  const rankedWithTuneBytes = ranked.map((m) => ({
+    ...m,
+    tuneBytesEarned: tuneBytesFor(tuneBytesByMedia, m._id),
+  }));
+
+  const ordered = sortChartItems(rankedWithTuneBytes, chartSort, {
     getDate: (item) =>
       contentScope === 'podcast'
         ? item.releaseDate || item.createdAt || item.uploadedAt
@@ -741,22 +755,22 @@ async function getTagProfile(rawSlug, { page = 1, limit = 50, timePeriod = 'all-
     getTip: (item) => item.timePeriodBidValue ?? item.globalMediaAggregate ?? 0,
   });
 
-  const total = ordered.length;
-  const pageSlice = ordered.slice(skip, skip + limitNum);
+  const listen = normalizeListenState(listenState);
+  const listenIndex = listen === 'all' ? null : await loadViewerListenIndex(viewerUserId);
+  const listed = filterItemsByListenState(ordered, listen, listenIndex);
+  const total = listed.length;
+  const pageSlice = listed.slice(skip, skip + limitNum);
   const tipTotal = ordered.reduce((sum, m) => sum + (m.globalMediaAggregate || 0), 0);
 
   // Attach active bids (with tipper user info) for supporters display on the page slice only.
   // Header TuneBytes cover the same tracks as the tip total, including a time window.
   const pageIds = pageSlice.map((m) => m._id);
-  const [bidsByMediaId, tuneBytesByMedia] = await Promise.all([
-    loadBidsByMediaId(pageIds),
-    sumConfirmedTuneBytesByMediaId(ordered.map((m) => m._id)),
-  ]);
+  const bidsByMediaId = await loadBidsByMediaId(pageIds);
   const tuneBytesAggregate = [...tuneBytesByMedia.values()].reduce(
     (sum, value) => sum + (value || 0),
     0
   );
-  const media = await stampViewerTipped(
+  const media = await stampViewerListen(
     pageSlice.map((m) => ({
       ...m,
       ...enrichMediaWithPlayability(m, { authenticated }),

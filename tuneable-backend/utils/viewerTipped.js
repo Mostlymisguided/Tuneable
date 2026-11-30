@@ -55,6 +55,7 @@ async function stampViewerTipped(items, userId, getId = mediaIdOf) {
 }
 
 module.exports = {
+  toObjectId,
   mediaIdOf,
   markViewerTipped,
   loadViewerTippedIdSet,

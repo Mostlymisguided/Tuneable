@@ -27,8 +27,21 @@ const {
   locationScopeIncludesTips,
   locationScopeRanksByLocalTips,
 } = require('../utils/locationScope');
-const { sumConfirmedTuneBytesByMediaId, tuneBytesFor } = require('../utils/mediaTuneBytes');
+const { normalizeChartSort } = require('../utils/chartSort');
+const {
+  sumConfirmedTuneBytesByMediaId,
+  tuneBytesFor,
+  rankMediaByConfirmedTuneBytes,
+  rankIdListByTuneBytes,
+} = require('../utils/mediaTuneBytes');
 const { stampViewerTipped } = require('../utils/viewerTipped');
+const {
+  normalizeListenState,
+  loadViewerListenIndex,
+  andListenFilter,
+  restrictIdList,
+  stampViewerListen,
+} = require('../utils/listenState');
 
 const router = express.Router();
 
@@ -193,20 +206,44 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
     const locationScope = normalizeLocationScope(req.query.locationScope);
     const tag = typeof req.query.tag === 'string' ? req.query.tag.trim() : '';
     const startDate = getPeriodStartDate(timePeriod);
+    const chartSort = normalizeChartSort(req.query.sortBy);
+    const rankByTuneBytes = chartSort !== 'most-tipped';
+    const listen = normalizeListenState(req.query.listen);
+    const listenIndex = listen === 'all' ? null : await loadViewerListenIndex(req.user?._id);
 
-    const query = { ...BOOK_CATALOG_QUERY };
+    const query = andListenFilter({ ...BOOK_CATALOG_QUERY }, listen, listenIndex);
     if (tag) query.tags = new RegExp(escapeRegex(tag), 'i');
 
     let books = [];
+    let tuneByteSumOptions = {};
     const rankByLocalTips = Boolean(
       locationPlaceId && locationScopeRanksByLocalTips(locationScope)
     );
 
+    async function booksInIdOrder(rankedRows, extrasById = new Map()) {
+      const ids = rankedRows.map((row) => row.mediaId || row.id);
+      if (!ids.length) return [];
+      const docs = await Media.find({ _id: { $in: toObjectIds(ids) } }).lean();
+      const byId = new Map(docs.map((doc) => [doc._id.toString(), doc]));
+      return ids.map((id) => {
+        const key = id.toString();
+        const doc = byId.get(key);
+        if (!doc) return null;
+        const extra = extrasById.get(key);
+        return extra ? { ...doc, ...extra } : doc;
+      }).filter(Boolean);
+    }
+
     if (!startDate && !locationPlaceId) {
-      books = await Media.find(query)
-        .sort({ globalMediaAggregate: -1, createdAt: -1 })
-        .limit(limit)
-        .lean();
+      if (rankByTuneBytes) {
+        const ranked = await rankMediaByConfirmedTuneBytes({ mediaMatch: query, limit });
+        books = await booksInIdOrder(ranked);
+      } else {
+        books = await Media.find(query)
+          .sort({ globalMediaAggregate: -1, createdAt: -1 })
+          .limit(limit)
+          .lean();
+      }
     } else {
       const catalogIds = await Media.find(query).distinct('_id');
       let filteredIds = catalogIds.map((id) => id.toString());
@@ -242,12 +279,54 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
         filteredIds = [...idSet];
       }
 
+      filteredIds = restrictIdList(filteredIds, listen, listenIndex).map((id) => id.toString());
+
       const useStoredGlobalAggregate = Boolean(
         locationPlaceId && !startDate && !rankByLocalTips
       );
 
       if (!filteredIds.length) {
         books = [];
+      } else if (rankByTuneBytes) {
+        let bidIds = null;
+        if (rankByLocalTips) {
+          const localBids = await Bid.find({
+            status: 'active',
+            mediaId: { $in: toObjectIds(filteredIds) },
+            bidderLocationAncestorIds: locationPlaceId,
+            ...(startDate ? { createdAt: { $gte: startDate } } : {}),
+          }).select('_id').lean();
+          bidIds = localBids.map((bid) => bid._id);
+        }
+        tuneByteSumOptions = { startDate: startDate || null, bidIds };
+        const totals = await sumConfirmedTuneBytesByMediaId(filteredIds, tuneByteSumOptions);
+        const ranked = rankIdListByTuneBytes(filteredIds, totals, {
+          limit,
+          keepZero: Boolean(locationPlaceId) && !rankByLocalTips,
+        });
+        let periodTotals = new Map();
+        if (startDate || rankByLocalTips) {
+          const tipQuery = {
+            status: 'active',
+            mediaId: { $in: toObjectIds(ranked.map((row) => row.mediaId)) },
+          };
+          if (startDate) tipQuery.createdAt = { $gte: startDate };
+          if (rankByLocalTips) tipQuery.bidderLocationAncestorIds = locationPlaceId;
+          const tipRows = await Bid.aggregate([
+            { $match: tipQuery },
+            { $group: { _id: '$mediaId', periodTotal: { $sum: '$amount' } } },
+          ]);
+          periodTotals = new Map(tipRows.map((row) => [row._id.toString(), row.periodTotal || 0]));
+        }
+        const showPeriodTips = Boolean(startDate || rankByLocalTips);
+        const extras = new Map(ranked.map((row) => {
+          const periodTotal = periodTotals.get(row.mediaId) || 0;
+          return [row.mediaId, showPeriodTips ? {
+            periodTotal,
+            timePeriodBidValue: periodTotal,
+          } : {}];
+        }));
+        books = await booksInIdOrder(ranked, extras);
       } else if (useStoredGlobalAggregate) {
         books = await Media.find({ _id: { $in: toObjectIds(filteredIds) } })
           .sort({ globalMediaAggregate: -1, createdAt: -1 })
@@ -297,10 +376,10 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
         startDate: startDate || null,
         locationPlaceId: rankByLocalTips ? locationPlaceId : null,
       }),
-      sumConfirmedTuneBytesByMediaId(bookIds),
+      sumConfirmedTuneBytesByMediaId(bookIds, tuneByteSumOptions),
     ]);
 
-    const serializedBooks = await stampViewerTipped(
+    const serializedBooks = await stampViewerListen(
       books.map((book) => serializeBook({
         ...book,
         bids: supportersByMedia.get(book._id.toString()) || [],

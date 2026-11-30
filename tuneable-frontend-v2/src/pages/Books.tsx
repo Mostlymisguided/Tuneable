@@ -25,11 +25,16 @@ import {
   ChartSortPanel,
   ChartSortTrigger,
 } from '../components/ChartSortControl';
+import {
+  ListenStatePanel,
+  ListenStateTrigger,
+} from '../components/ListenStateControl';
+import type { ListenState } from '../utils/listenState';
 import EntertainingLoader from '../components/EntertainingLoader';
 import GlobalChartLocationHero, { type LocationQuickPick } from '../components/GlobalChartLocationHero';
 import MediaChampions from '../components/MediaChampions';
 import { penceToPounds, penceToPoundsNumber } from '../utils/currency';
-import { sortChartItems, type ChartSortKey } from '../utils/chartSort';
+import { DEFAULT_CHART_SORT, sortChartItems, type ChartSortKey } from '../utils/chartSort';
 import { getTipCurrentLocation } from '../utils/currentLocationCache';
 import {
   formatLocation,
@@ -105,7 +110,9 @@ const Books: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [period, setPeriod] = useState<TimePeriod>(() => normalizeTimePeriod(searchParams.get('period')));
-  const [chartSort, setChartSort] = useState<ChartSortKey>('most-tipped');
+  const [chartSort, setChartSort] = useState<ChartSortKey>(DEFAULT_CHART_SORT);
+  const [listenState, setListenState] = useState<ListenState>('all');
+  const [showListenPanel, setShowListenPanel] = useState(false);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(BOOK_PAGE_SIZE);
@@ -182,7 +189,7 @@ const Books: React.FC = () => {
 
   useEffect(() => {
     setVisibleCount(BOOK_PAGE_SIZE);
-  }, [period, selectedLocation?.placeId, locationScope, selectedTags, searchQuery, chartSort]);
+  }, [period, selectedLocation?.placeId, locationScope, selectedTags, searchQuery, chartSort, listenState]);
 
   useEffect(() => {
     let cancelled = false;
@@ -193,8 +200,10 @@ const Books: React.FC = () => {
         const data = await booksAPI.getChart({
           limit: 50,
           timePeriod: period,
+          sortBy: chartSort,
           locationPlaceId: selectedLocation?.placeId,
           locationScope: selectedLocation?.placeId ? locationScope : undefined,
+          listen: listenState !== 'all' ? listenState : undefined,
         });
         if (!cancelled) {
           setBooks(data.books || []);
@@ -210,7 +219,7 @@ const Books: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [period, selectedLocation?.placeId, locationScope]);
+  }, [period, selectedLocation?.placeId, locationScope, chartSort, listenState]);
 
   const handleLocationFilterChange = (location: ResolvedLocation | null) => {
     setSelectedLocation(location);
@@ -474,17 +483,20 @@ const Books: React.FC = () => {
               }`}
             >
               <Clock className="h-4 w-4 text-purple-400 flex-shrink-0" />
-              <span className="sm:hidden">{formatTimePeriodLabel(period)}</span>
-              <span className="hidden sm:inline">Time</span>
-              <span className="hidden sm:inline text-xs text-purple-300 font-normal">
-                ({formatTimePeriodLabel(period)})
-              </span>
+              {formatTimePeriodLabel(period)}
             </button>
             <ChartSortTrigger
               sort={chartSort}
               open={showSortPanel}
               onToggle={() => setShowSortPanel((open) => !open)}
             />
+            {user ? (
+              <ListenStateTrigger
+                state={listenState}
+                open={showListenPanel}
+                onToggle={() => setShowListenPanel((open) => !open)}
+              />
+            ) : null}
             <div className="relative" ref={shareDropdownRef}>
               {isMobile && typeof navigator !== 'undefined' && 'share' in navigator ? (
                 <button
@@ -629,6 +641,14 @@ const Books: React.FC = () => {
               </div>
             </div>
           )}
+
+          {showListenPanel && user ? (
+            <ListenStatePanel
+              state={listenState}
+              onChange={setListenState}
+              onHide={() => setShowListenPanel(false)}
+            />
+          ) : null}
 
           {showSortPanel && (
             <ChartSortPanel

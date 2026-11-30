@@ -33,8 +33,18 @@ const {
     MEDIA_CHART_SELECT,
     DEFAULT_SUPPORTERS_LIMIT,
 } = require('../utils/globalPartyChart');
-const { sumConfirmedTuneBytesByMediaId, tuneBytesFor } = require('../utils/mediaTuneBytes');
-const { stampViewerTipped } = require('../utils/viewerTipped');
+const {
+    sumConfirmedTuneBytesByMediaId,
+    tuneBytesFor,
+    rankMediaByConfirmedTuneBytes,
+    rankIdListByTuneBytes,
+} = require('../utils/mediaTuneBytes');
+const {
+    normalizeListenState,
+    loadViewerListenIndex,
+    filterItemsByListenState,
+    stampViewerListen,
+} = require('../utils/listenState');
 const VIRTUAL_PARTY_MEDIA_LIMIT = 250;
 // Note: Old bidCalculations utility functions are no longer used
 // All bid metric calculations are now handled by BidMetricsEngine
@@ -775,7 +785,7 @@ router.get('/:id/details', optionalAuthMiddleware, resolvePartyId(), async (req,
                 const normalizedTag = normalizeTagForStorage(tagPartyTag);
                 const lowerTag = normalizedTag.toLowerCase().trim();
                 
-                const allMediaWithTagAndBids = await Media.find({
+                const tagMediaFilter = {
                     tags: { 
                         $elemMatch: { 
                             $regex: new RegExp(`^${lowerTag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') 
@@ -783,14 +793,24 @@ router.get('/:id/details', optionalAuthMiddleware, resolvePartyId(), async (req,
                     },
                     bids: { $exists: true, $ne: [] },
                     status: { $nin: ['vetoed', 'deleted'] }
-                })
-                .select(MEDIA_CHART_SELECT)
-                .sort({ globalMediaAggregate: -1 })
-                .limit(VIRTUAL_PARTY_MEDIA_LIMIT)
-                .populate('globalMediaBidTopUser', 'username profilePic uuid')
-                .populate('globalMediaAggregateTopUser', 'username profilePic uuid')
-                .populate('addedBy', 'username profilePic uuid')
-                .lean();
+                };
+                const rankedTagMedia = await rankMediaByConfirmedTuneBytes({
+                    mediaMatch: tagMediaFilter,
+                    limit: VIRTUAL_PARTY_MEDIA_LIMIT,
+                });
+                const rankedTagIds = rankedTagMedia.map((row) => row.mediaId);
+                const tagMediaDocs = rankedTagIds.length
+                    ? await Media.find({ _id: { $in: rankedTagIds } })
+                        .select(MEDIA_CHART_SELECT)
+                        .populate('globalMediaBidTopUser', 'username profilePic uuid')
+                        .populate('globalMediaAggregateTopUser', 'username profilePic uuid')
+                        .populate('addedBy', 'username profilePic uuid')
+                        .lean()
+                    : [];
+                const tagMediaOrder = new Map(rankedTagIds.map((id, index) => [id.toString(), index]));
+                const allMediaWithTagAndBids = tagMediaDocs.sort(
+                    (a, b) => (tagMediaOrder.get(a._id.toString()) ?? 0) - (tagMediaOrder.get(b._id.toString()) ?? 0)
+                );
 
                 const supportersByMedia = await loadTopSupportersByMedia(
                     allMediaWithTagAndBids.map((m) => m._id),
@@ -873,17 +893,27 @@ router.get('/:id/details', optionalAuthMiddleware, resolvePartyId(), async (req,
                     party.media = [];
                     party.partiers = [];
                 } else {
-                    const allMediaWithBids = await Media.find({
-                        _id: { $in: mediaIds },
-                        status: { $nin: ['vetoed', 'deleted'] }
-                    })
-                    .select(MEDIA_CHART_SELECT)
-                    .sort({ globalMediaAggregate: -1 })
-                    .limit(VIRTUAL_PARTY_MEDIA_LIMIT)
-                    .populate('globalMediaBidTopUser', 'username profilePic uuid')
-                    .populate('globalMediaAggregateTopUser', 'username profilePic uuid')
-                    .populate('addedBy', 'username profilePic uuid')
-                    .lean();
+                    const rankedLocationMedia = rankIdListByTuneBytes(
+                        mediaIds,
+                        await sumConfirmedTuneBytesByMediaId(mediaIds),
+                        { limit: VIRTUAL_PARTY_MEDIA_LIMIT, keepZero: true }
+                    );
+                    const rankedLocationIds = rankedLocationMedia.map((row) => row.mediaId);
+                    const locationMediaDocs = rankedLocationIds.length
+                        ? await Media.find({
+                            _id: { $in: rankedLocationIds },
+                            status: { $nin: ['vetoed', 'deleted'] }
+                        })
+                            .select(MEDIA_CHART_SELECT)
+                            .populate('globalMediaBidTopUser', 'username profilePic uuid')
+                            .populate('globalMediaAggregateTopUser', 'username profilePic uuid')
+                            .populate('addedBy', 'username profilePic uuid')
+                            .lean()
+                        : [];
+                    const locationMediaOrder = new Map(rankedLocationIds.map((id, index) => [String(id), index]));
+                    const allMediaWithBids = locationMediaDocs.sort(
+                        (a, b) => (locationMediaOrder.get(a._id.toString()) ?? 0) - (locationMediaOrder.get(b._id.toString()) ?? 0)
+                    );
 
                     const supportersByMedia = await loadTopSupportersByMedia(
                         allMediaWithBids.map((m) => m._id),
@@ -1120,7 +1150,7 @@ router.get('/:id/details', optionalAuthMiddleware, resolvePartyId(), async (req,
             return (b.totalBidValue || 0) - (a.totalBidValue || 0);
         });
 
-        const mediaWithViewerTips = await stampViewerTipped(processedMedia, userId);
+        const mediaWithViewerTips = await stampViewerListen(processedMedia, userId);
 
         // ✅ **Return a cleaned response (don't overwrite `party.songs`)**
         const responseParty = {
@@ -3763,6 +3793,7 @@ router.get('/:partyId/media/sorted/:timePeriod', optionalAuthMiddleware, resolve
                 sortBy: chartSort,
                 playableOnly: parsePlayableOnlyQuery(req.query.playableOnly),
                 search: typeof req.query.q === 'string' ? req.query.q : '',
+                listenState: req.query.listen,
             });
             console.log(`🌍 Global Party time sorting: ${chart.meta.count} media in ${chart.meta.processingTimeMs}ms${locationPlaceId ? ` (location: ${locationPlaceId}, scope: ${locationScope})` : ''}`);
 
@@ -3924,13 +3955,18 @@ router.get('/:partyId/media/sorted/:timePeriod', optionalAuthMiddleware, resolve
                 .filter(media => media.status !== 'vetoed');
 
         const partyTuneBytes = await sumConfirmedTuneBytesByMediaId(
-            processedMedia.map((item) => item._id)
+            processedMedia.map((item) => item._id),
+            chartSort === 'most-tunebytes' && startDate ? { startDate } : {}
         );
         for (const item of processedMedia) {
             item.tuneBytesEarned = tuneBytesFor(partyTuneBytes, item._id);
         }
 
-        const sortedMedia = sortChartItems(processedMedia, chartSort, {
+        const listen = normalizeListenState(req.query.listen);
+        const listenIndex = listen === 'all' ? null : await loadViewerListenIndex(req.user?._id);
+        const slicedMedia = filterItemsByListenState(processedMedia, listen, listenIndex);
+
+        const sortedMedia = sortChartItems(slicedMedia, chartSort, {
             getDate: (item) => item.queuedAt || item.createdAt || item.uploadedAt,
             getTip: (item) => item.timePeriodBidValue || 0,
         });
@@ -3938,7 +3974,7 @@ router.get('/:partyId/media/sorted/:timePeriod', optionalAuthMiddleware, resolve
         res.json({
             timePeriod: timePeriod,
             sortBy: chartSort,
-            media: await stampViewerTipped(sortedMedia, req.user?._id),
+            media: await stampViewerListen(sortedMedia, req.user?._id),
             count: sortedMedia.length,
             periodStartDate: startDate,
             periodEndDate: now,

@@ -18,11 +18,16 @@ import {
   CHART_PODCAST_SORT_HINT,
 } from '../components/ChartSortControl';
 import {
+  ListenStatePanel,
+  ListenStateTrigger,
+} from '../components/ListenStateControl';
+import type { ListenState } from '../utils/listenState';
+import {
   PlayableFilterTrigger,
   useChartLag,
 } from '../components/PlayableFilterControl';
 import { usePlayableOnly } from '../hooks/usePlayableOnly';
-import { type ChartSortKey } from '../utils/chartSort';
+import { DEFAULT_CHART_SORT, type ChartSortKey } from '../utils/chartSort';
 import PodcastQueueMediaCard, {
   type PodcastEpisodeCardData,
 } from '../components/PodcastQueueMediaCard';
@@ -174,9 +179,11 @@ const TagProfile: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedTimePeriod, setSelectedTimePeriod] = useState<TimePeriod>('all-time');
-  const [chartSort, setChartSort] = useState<ChartSortKey>('most-tipped');
+  const [chartSort, setChartSort] = useState<ChartSortKey>(DEFAULT_CHART_SORT);
+  const [listenState, setListenState] = useState<ListenState>('all');
   const [showTimeFilter, setShowTimeFilter] = useState(false);
   const [showSortPanel, setShowSortPanel] = useState(false);
+  const [showListenPanel, setShowListenPanel] = useState(false);
   const { playableOnly, setPlayableOnly, togglePlayableOnly } = usePlayableOnly('chart');
   const deferredPlayableOnly = useDeferredValue(playableOnly);
   const playableFilterPending = useChartLag(deferredPlayableOnly !== playableOnly);
@@ -199,6 +206,7 @@ const TagProfile: React.FC = () => {
             timePeriod: selectedTimePeriod,
             type: isPodcast ? 'podcast' : 'music',
             sortBy: chartSort,
+            listen: listenState !== 'all' ? listenState : undefined,
           })
           .catch((err: unknown) => {
             if (!isPodcast) throw err;
@@ -265,7 +273,7 @@ const TagProfile: React.FC = () => {
         if (!silent) setLoading(false);
       }
     },
-    [slug, selectedTimePeriod, isPodcast, chartSort]
+    [slug, selectedTimePeriod, isPodcast, chartSort, listenState]
   );
 
   useEffect(() => {
@@ -640,17 +648,20 @@ const TagProfile: React.FC = () => {
                 }`}
               >
                 <Clock className="h-4 w-4 text-purple-400 flex-shrink-0" />
-                <span className="sm:hidden">{formatTimePeriodLabel(selectedTimePeriod)}</span>
-                <span className="hidden sm:inline">Time</span>
-                <span className="hidden sm:inline text-xs text-purple-300 font-normal">
-                  ({formatTimePeriodLabel(selectedTimePeriod)})
-                </span>
+                {formatTimePeriodLabel(selectedTimePeriod)}
               </button>
               <ChartSortTrigger
                 sort={chartSort}
                 open={showSortPanel}
                 onToggle={() => setShowSortPanel((open) => !open)}
               />
+              {user ? (
+                <ListenStateTrigger
+                  state={listenState}
+                  open={showListenPanel}
+                  onToggle={() => setShowListenPanel((open) => !open)}
+                />
+              ) : null}
               {!isPodcast ? (
                 <PlayableFilterTrigger
                   playableOnly={playableOnly}
@@ -709,6 +720,14 @@ const TagProfile: React.FC = () => {
               </div>
             </div>
           )}
+
+          {showListenPanel && user ? (
+            <ListenStatePanel
+              state={listenState}
+              onChange={setListenState}
+              onHide={() => setShowListenPanel(false)}
+            />
+          ) : null}
 
           {showSortPanel && (
             <ChartSortPanel

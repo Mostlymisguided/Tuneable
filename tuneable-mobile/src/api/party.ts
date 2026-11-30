@@ -28,7 +28,7 @@ export const partyAPI = {
   getMediaSortedByTime: async (
     partyId: string,
     timePeriod: string,
-    options?: { locationPlaceId?: string; locationScope?: string; sortBy?: string; playableOnly?: boolean; q?: string }
+    options?: { locationPlaceId?: string; locationScope?: string; sortBy?: string; playableOnly?: boolean; q?: string; listen?: string }
   ): Promise<SortedMediaResponse> => {
     const params: Record<string, string> = {};
     if (options?.locationPlaceId) {
@@ -45,6 +45,9 @@ export const partyAPI = {
     }
     if (options?.q && options.q.trim().length >= 2) {
       params.q = options.q.trim();
+    }
+    if (options?.listen && options.listen !== 'all') {
+      params.listen = options.listen;
     }
     const response = await api.get<SortedMediaResponse>(
       `/parties/${partyId}/media/sorted/${timePeriod}`,

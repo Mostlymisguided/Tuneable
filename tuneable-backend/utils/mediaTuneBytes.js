@@ -16,25 +16,36 @@ function mediaIdKey(id) {
   return String(id);
 }
 
-/**
- * Confirmed TuneBytes awarded on each media id.
- * This is the media total (every tipper), not one user's balance.
- */
-async function sumConfirmedTuneBytesByMediaId(mediaIds) {
+function objectIdsFrom(ids) {
   const objectIds = [];
   const seen = new Set();
-  for (const raw of mediaIds || []) {
+  for (const raw of ids || []) {
     const key = mediaIdKey(raw);
     if (!key || seen.has(key) || !mongoose.Types.ObjectId.isValid(key)) continue;
     seen.add(key);
     objectIds.push(new mongoose.Types.ObjectId(key));
   }
+  return objectIds;
+}
 
+/**
+ * Confirmed TuneBytes awarded on each media id.
+ * This is the media total (every tipper), not one user's balance.
+ * startDate limits the sum to awards in that window.
+ * bidIds limits the sum to TuneBytes from those tips (local charts).
+ */
+async function sumConfirmedTuneBytesByMediaId(mediaIds, { startDate = null, bidIds = null } = {}) {
+  const objectIds = objectIdsFrom(mediaIds);
   const totals = new Map();
   if (!objectIds.length) return totals;
+  if (Array.isArray(bidIds) && bidIds.length === 0) return totals;
+
+  const match = { mediaId: { $in: objectIds }, status: 'confirmed' };
+  if (startDate) match.createdAt = { $gte: startDate };
+  if (Array.isArray(bidIds)) match.bidId = { $in: bidIds };
 
   const rows = await TuneBytesTransaction.aggregate([
-    { $match: { mediaId: { $in: objectIds }, status: 'confirmed' } },
+    { $match: match },
     {
       $group: {
         _id: '$mediaId',
@@ -47,6 +58,90 @@ async function sumConfirmedTuneBytesByMediaId(mediaIds) {
     if (row._id) totals.set(row._id.toString(), row.totalTuneBytes || 0);
   }
   return totals;
+}
+
+/**
+ * Order a known id list by a TuneBytes map. Newer ids win ties.
+ * Zero totals stay in the list when keepZero is set, so origin charts
+ * still include tracks that have not earned TuneBytes yet.
+ */
+function rankIdListByTuneBytes(ids, totals, { skip = 0, limit = null, keepZero = true } = {}) {
+  const ranked = [];
+  const seen = new Set();
+  for (const raw of ids || []) {
+    const key = mediaIdKey(raw);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    ranked.push({ mediaId: key, tuneBytes: totals?.get(key) || 0 });
+  }
+  ranked.sort((a, b) => b.tuneBytes - a.tuneBytes || b.mediaId.localeCompare(a.mediaId));
+  const filtered = keepZero ? ranked : ranked.filter((row) => row.tuneBytes > 0);
+  const start = Math.max(0, skip);
+  const end = typeof limit === 'number' ? start + Math.max(limit, 0) : undefined;
+  return filtered.slice(start, end);
+}
+
+/**
+ * Top media by confirmed TuneBytes. mediaMatch is applied to the Media
+ * collection (charts do not store tuneBytesEarned on Media).
+ */
+async function rankMediaByConfirmedTuneBytes({
+  mediaMatch = null,
+  mediaIds = null,
+  startDate = null,
+  bidIds = null,
+  skip = 0,
+  limit = 250,
+} = {}) {
+  if (Array.isArray(bidIds) && bidIds.length === 0) return [];
+  if (Array.isArray(mediaIds) && mediaIds.length === 0) return [];
+
+  const match = { status: 'confirmed' };
+  if (startDate) match.createdAt = { $gte: startDate };
+  if (Array.isArray(bidIds)) match.bidId = { $in: bidIds };
+  if (Array.isArray(mediaIds)) match.mediaId = { $in: objectIdsFrom(mediaIds) };
+
+  const pipeline = [
+    { $match: match },
+    {
+      $group: {
+        _id: '$mediaId',
+        tuneBytes: { $sum: '$tuneBytesEarned' },
+        latest: { $max: '$createdAt' },
+      },
+    },
+  ];
+
+  if (mediaMatch && Object.keys(mediaMatch).length > 0) {
+    pipeline.push(
+      {
+        $lookup: {
+          from: 'media',
+          localField: '_id',
+          foreignField: '_id',
+          as: 'media',
+          pipeline: [
+            { $match: mediaMatch },
+            { $project: { _id: 1 } },
+          ],
+        },
+      },
+      { $match: { 'media.0': { $exists: true } } }
+    );
+  }
+
+  pipeline.push(
+    { $sort: { tuneBytes: -1, latest: -1, _id: 1 } },
+    { $skip: Math.max(0, skip) },
+    { $limit: Math.max(0, limit) },
+    { $project: { tuneBytes: 1 } }
+  );
+
+  const rows = await TuneBytesTransaction.aggregate(pipeline).allowDiskUse(true);
+  return rows.map((row) => ({
+    mediaId: row._id,
+    tuneBytes: row.tuneBytes || 0,
+  }));
 }
 
 function tuneBytesFor(totals, mediaId) {
@@ -121,6 +216,8 @@ async function sumTuneBytesGeneratedByOwnedMedia(userId) {
 module.exports = {
   mediaIdKey,
   sumConfirmedTuneBytesByMediaId,
+  rankIdListByTuneBytes,
+  rankMediaByConfirmedTuneBytes,
   tuneBytesFor,
   libraryTuneByteFields,
   isVerifiedCreator,

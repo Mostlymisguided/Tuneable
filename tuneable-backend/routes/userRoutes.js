@@ -1684,8 +1684,11 @@ async function fetchTuneLibraryForUser(user, { authenticated = false, viewerUser
         return 0;
       }
     });
+
+    const { stampViewerHeard } = require('../utils/listenState');
+    const heardLibrary = await stampViewerHeard(library, viewerUserId);
     
-    return { library, total: library.length };
+    return { library: heardLibrary, total: heardLibrary.length };
 }
 
 async function buildPlaybackQueueResponse(user) {

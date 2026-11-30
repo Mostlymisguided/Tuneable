@@ -13,7 +13,7 @@ type TriggerProps = {
 
 export function ChartSortTrigger({ sort, open, onToggle }: TriggerProps) {
   const label = chartSortLabel(sort);
-  const active = open || sort !== 'most-tipped';
+  const active = open || sort !== 'most-tunebytes';
 
   return (
     <button

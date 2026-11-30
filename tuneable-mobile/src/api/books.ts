@@ -17,8 +17,10 @@ export const booksAPI = {
   getChart: async (params?: {
     limit?: number;
     timePeriod?: TimePeriodKey | string;
+    sortBy?: string;
     locationPlaceId?: string;
     tag?: string;
+    listen?: string;
   }): Promise<BookChartResponse> => {
     const response = await api.get<BookChartResponse>('/books/chart', { params });
     return response.data;

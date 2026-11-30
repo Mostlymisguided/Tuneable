@@ -1,6 +1,8 @@
+export const DEFAULT_CHART_SORT = 'most-tunebytes' as const;
+
 export const CHART_SORT_OPTIONS = [
-  { key: 'most-tipped', label: 'Most Tips' },
   { key: 'most-tunebytes', label: 'Most TuneBytes' },
+  { key: 'most-tipped', label: 'Most Tips' },
   { key: 'newest', label: 'Newest' },
   { key: 'oldest', label: 'Oldest' },
 ] as const;
@@ -11,12 +13,12 @@ export function normalizeChartSort(sortBy?: string | null): ChartSortKey {
   if (sortBy === 'newest' || sortBy === 'oldest' || sortBy === 'most-tipped' || sortBy === 'most-tunebytes') {
     return sortBy;
   }
-  return 'most-tipped';
+  return DEFAULT_CHART_SORT;
 }
 
 export function chartSortLabel(sortBy?: string | null): string {
   const key = normalizeChartSort(sortBy);
-  return CHART_SORT_OPTIONS.find((option) => option.key === key)?.label ?? 'Most Tips';
+  return CHART_SORT_OPTIONS.find((option) => option.key === key)?.label ?? 'Most TuneBytes';
 }
 
 function dateMs(value: unknown): number {
@@ -146,7 +148,8 @@ export function toPodcastChartSort(sortBy: string | null | undefined): string {
   const key = normalizeChartSort(sortBy);
   if (key === 'newest') return 'newest';
   if (key === 'oldest') return 'oldest';
-  return 'globalMediaAggregate';
+  if (key === 'most-tipped') return 'globalMediaAggregate';
+  return 'most-tunebytes';
 }
 
 export const CHART_BOOK_SORT_HINT =

@@ -31,7 +31,12 @@ import {
   ChartSortPanel,
   ChartSortTrigger,
 } from '../components/ChartSortControl';
-import { chartReleaseDate, sortChartItems, type ChartSortKey } from '../utils/chartSort';
+import {
+  ListenStatePanel,
+  ListenStateTrigger,
+} from '../components/ListenStateControl';
+import { matchesListenState, type ListenState } from '../utils/listenState';
+import { chartReleaseDate, DEFAULT_CHART_SORT, sortChartItems, type ChartSortKey } from '../utils/chartSort';
 import { DEFAULT_COVER_ART } from '../constants';
 import { penceToPoundsNumber, penceToPounds } from '../utils/currency';
 import { resolveTipStatInputs } from '../utils/tipStats';
@@ -212,6 +217,7 @@ function sortedChartCacheKey(parts: {
   chartSort: string;
   playableOnly: boolean;
   search?: string;
+  listen?: string;
 }) {
   return [
     'sorted',
@@ -221,6 +227,7 @@ function sortedChartCacheKey(parts: {
     parts.locationScope,
     parts.chartSort,
     parts.search || '',
+    parts.listen && parts.listen !== 'all' ? parts.listen : '',
     parts.playableOnly ? '1' : '0',
   ].join('|');
 }
@@ -383,7 +390,9 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
 
   // Sorting state: default from ?period= query, else "today"
   const [selectedTimePeriod, setSelectedTimePeriod] = useState(initialPeriod);
-  const [chartSort, setChartSort] = useState<ChartSortKey>('most-tipped');
+  const [chartSort, setChartSort] = useState<ChartSortKey>(DEFAULT_CHART_SORT);
+  const [listenState, setListenState] = useState<ListenState>('all');
+  const [showListenPanel, setShowListenPanel] = useState(false);
   const [sortedMedia, setSortedMedia] = useState<any[]>([]);
   const [sortedHiddenCount, setSortedHiddenCount] = useState<number | null>(null);
   const [isLoadingSortedMedia, setIsLoadingSortedMedia] = useState(false);
@@ -411,8 +420,9 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
   const useSortedQueue =
     selectedTimePeriod !== 'all-time' ||
     !!selectedLocation?.placeId ||
-    (isGlobalParty && chartSort !== 'most-tipped') ||
-    (isGlobalParty && debouncedSearchQuery.trim().length >= 2);
+    (isGlobalParty && chartSort !== 'most-tunebytes') ||
+    (isGlobalParty && debouncedSearchQuery.trim().length >= 2) ||
+    listenState !== 'all';
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [lastLibrarySearchQuery, setLastLibrarySearchQuery] = useState('');
   const [addMediaResults, setAddMediaResults] = useState<{
@@ -466,7 +476,7 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
   // Reset visible count when party, time period, or BPM filter changes
   useEffect(() => {
     setVisibleMediaCount(MEDIA_PAGE_SIZE);
-  }, [partyId, selectedTimePeriod, selectedLocation?.placeId, bpmFilterRange, chartSort, locationScope, playableOnly]);
+  }, [partyId, selectedTimePeriod, selectedLocation?.placeId, bpmFilterRange, chartSort, locationScope, playableOnly, listenState]);
 
   // Player warning system
   const { showWarning, isWarningOpen, warningAction, onConfirm, onCancel, currentMediaTitle, currentMediaArtist } = usePlayerWarning();
@@ -663,6 +673,7 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
       chartSort,
       playableOnly,
       search: debouncedSearchQuery,
+      listen: listenState,
     });
     const cached = chartCacheRef.current.get(key);
     if (cached) {
@@ -671,7 +682,7 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
       setLoadedSortedKey(key);
     }
     void fetchSortedMedia(selectedTimePeriod, selectedLocation?.placeId, { preserveOtherModes: true });
-  }, [partyId, selectedTimePeriod, selectedLocation?.placeId, useSortedQueue, chartSort, locationScope, playableOnly, debouncedSearchQuery]);
+  }, [partyId, selectedTimePeriod, selectedLocation?.placeId, useSortedQueue, chartSort, locationScope, playableOnly, debouncedSearchQuery, listenState]);
 
   // Sync period from URL when it changes (e.g. /explore redirect, back/forward)
   useEffect(() => {
@@ -910,6 +921,7 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
       chartSort,
       playableOnly: requestedPlayable,
       search: debouncedSearchQuery,
+      listen: listenState,
     });
     const gen = ++sortedFetchGen.current;
     setIsLoadingSortedMedia(true);
@@ -922,6 +934,7 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
           sortBy: chartSort,
           playableOnly: requestedPlayable,
           q: debouncedSearchQuery,
+          listen: listenState,
         }
       );
       if (gen !== sortedFetchGen.current) return;
@@ -1775,6 +1788,7 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
         chartSort,
         playableOnly,
         search: debouncedSearchQuery,
+        listen: listenState,
       })
     : '';
   const sortedCacheEntry = sortedRequestKey ? chartCacheRef.current.get(sortedRequestKey) : undefined;
@@ -1794,7 +1808,9 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
     : isRefreshingPartyMedia && loadedPartyPlayableOnly !== null && loadedPartyPlayableOnly !== playableOnly && !usingPartyCache;
   const showSortedLoader =
     isLoadingSortedMedia && !sameSortedChart && (
-      selectedTimePeriod !== 'all-time' || debouncedSearchQuery.trim().length >= 2
+      selectedTimePeriod !== 'all-time' ||
+      debouncedSearchQuery.trim().length >= 2 ||
+      listenState !== 'all'
     );
   const showPlayableBar = useChartLag(playableTogglePending);
 
@@ -1809,6 +1825,7 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
           chartSort,
           playableOnly: next,
           search: debouncedSearchQuery,
+          listen: listenState,
         })
       : '';
     const hasSortedCache = Boolean(nextSortedKey && chartCacheRef.current.has(nextSortedKey));
@@ -1838,6 +1855,17 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
       media = media.filter((item: any) => mediaMatchesBpmFilter(item, bpmFilterRange));
     }
 
+    if (listenState !== 'all') {
+      media = media.filter((item: any) => {
+        const nested = item?.mediaId && typeof item.mediaId === 'object' ? item.mediaId : null;
+        return matchesListenState({
+          viewerTipped: item?.viewerTipped || nested?.viewerTipped,
+          viewerHeard: item?.viewerHeard || nested?.viewerHeard,
+          tipped: item?.tipped || nested?.tipped,
+        }, listenState);
+      });
+    }
+
     return sortChartItems(media, chartSort, {
       getDate: (item: any) => {
         const mediaItem = item.mediaId || item;
@@ -1856,7 +1884,7 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
         return mediaItem.globalMediaAggregate || 0;
       },
     });
-  }, [party, useSortedQueue, sortedSource, partyMediaSource, queueSearchTerms, searchQuery, bpmFilterRange, chartSort, isGlobalParty]);
+  }, [party, useSortedQueue, sortedSource, partyMediaSource, queueSearchTerms, searchQuery, bpmFilterRange, chartSort, isGlobalParty, listenState]);
 
   const chartRanks = useMemo(
     () => buildChartRankMap(displayMedia, partyMediaKey),
@@ -2918,17 +2946,20 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
                         }`}
                       >
                         <Clock className="h-4 w-4 text-purple-400 flex-shrink-0" />
-                        <span className="sm:hidden">{formatTimePeriodLabel(selectedTimePeriod)}</span>
-                        <span className="hidden sm:inline">Time</span>
-                        <span className="hidden sm:inline text-xs text-purple-300 font-normal">
-                          ({formatTimePeriodLabel(selectedTimePeriod)})
-                        </span>
+                        {formatTimePeriodLabel(selectedTimePeriod)}
                       </button>
                       <ChartSortTrigger
                         sort={chartSort}
                         open={showSortPanel}
                         onToggle={() => setShowSortPanel((open) => !open)}
                       />
+                      {user ? (
+                        <ListenStateTrigger
+                          state={listenState}
+                          open={showListenPanel}
+                          onToggle={() => setShowListenPanel((open) => !open)}
+                        />
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => setShowBpmFilter((open) => !open)}
@@ -2937,11 +2968,7 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
                         }`}
                       >
                         <Gauge className="h-4 w-4 text-purple-400 flex-shrink-0" />
-                        <span className="sm:hidden">{formatBpmFilterLabel(bpmFilterRange)}</span>
-                        <span className="hidden sm:inline">BPM</span>
-                        <span className="hidden sm:inline text-xs text-purple-300 font-normal">
-                          ({formatBpmFilterLabel(bpmFilterRange)})
-                        </span>
+                        {formatBpmFilterLabel(bpmFilterRange)}
                       </button>
                       <PlayableFilterTrigger
                         playableOnly={playableOnly}
@@ -3099,6 +3126,14 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
                         </div>
                       </div>
                     )}
+
+                    {showListenPanel && user ? (
+                      <ListenStatePanel
+                        state={listenState}
+                        onChange={setListenState}
+                        onHide={() => setShowListenPanel(false)}
+                      />
+                    ) : null}
 
                     {showSortPanel && (
                       <ChartSortPanel

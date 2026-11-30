@@ -22,6 +22,12 @@ import {
   chartSortLabel,
   type ChartSortKey,
 } from '@/src/lib/chartSort';
+import {
+  LISTEN_STATE_HINT,
+  LISTEN_STATE_OPTIONS,
+  listenStateLabel,
+  type ListenState,
+} from '@/src/lib/listenState';
 type PeriodOption = { key: string; label: string };
 
 type Props = {
@@ -56,6 +62,11 @@ type Props = {
   playableOnly?: boolean;
   onPlayableOnlyChange?: (next: boolean) => void;
   showPlayable?: boolean;
+  listenState?: ListenState;
+  onListenStateChange?: (next: ListenState) => void;
+  showListenPanel?: boolean;
+  onToggleListenPanel?: () => void;
+  showListen?: boolean;
 };
 
 export function ChartFilterToolbar({
@@ -70,7 +81,7 @@ export function ChartFilterToolbar({
   onBpmFilterChange,
   showBpm = true,
   showTime = true,
-  sort = 'most-tipped',
+  sort = 'most-tunebytes',
   onSortChange,
   showSortPanel = false,
   onToggleSortPanel,
@@ -90,6 +101,11 @@ export function ChartFilterToolbar({
   playableOnly = false,
   onPlayableOnlyChange,
   showPlayable = false,
+  listenState = 'all',
+  onListenStateChange,
+  showListenPanel = false,
+  onToggleListenPanel,
+  showListen = false,
 }: Props) {
   const keyboard = useHideKeyboardAccessory();
   const selectedTags = getSelectedTagFilters(selectedTagTerms);
@@ -171,7 +187,7 @@ export function ChartFilterToolbar({
                 icon="swap-vertical-outline"
                 label="Sort"
                 compact
-                active={showSortPanel || sort !== 'most-tipped'}
+                active={showSortPanel || sort !== 'most-tunebytes'}
                 onPress={onToggleSortPanel}
                 accessibilityLabel={`Sort by ${chartSortLabel(sort)}`}
               />
@@ -185,6 +201,15 @@ export function ChartFilterToolbar({
             active={showBpmPanel || isBpmFilterActive(bpmFilterRange)}
             onPress={onToggleBpmPanel ?? (() => {})}
             accessibilityLabel={`BPM, ${formatBpmFilterLabel(bpmFilterRange)}`}
+          />
+        ) : null}
+        {showListen && onListenStateChange && onToggleListenPanel ? (
+          <FilterTrigger
+            icon="sparkles-outline"
+            label={listenStateLabel(listenState)}
+            active={showListenPanel || listenState !== 'all'}
+            onPress={onToggleListenPanel}
+            accessibilityLabel={`Show ${listenStateLabel(listenState)}`}
           />
         ) : null}
         {showPlayable && onPlayableOnlyChange ? (
@@ -285,6 +310,27 @@ export function ChartFilterToolbar({
             })}
           </View>
           {sortHint ? <Text style={styles.searchHint}>{sortHint}</Text> : null}
+        </FilterPanel>
+      ) : null}
+
+      {showListen && showListenPanel && onListenStateChange && onToggleListenPanel ? (
+        <FilterPanel title="Show" onHide={onToggleListenPanel}>
+          <View style={styles.chips}>
+            {LISTEN_STATE_OPTIONS.map((option) => {
+              const active = listenState === option.key;
+              return (
+                <Pressable
+                  key={option.key}
+                  onPress={() => onListenStateChange(option.key)}
+                  style={[styles.chip, active && styles.chipActive]}>
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={styles.searchHint}>{LISTEN_STATE_HINT}</Text>
         </FilterPanel>
       ) : null}
 

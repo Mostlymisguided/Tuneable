@@ -13,7 +13,12 @@ const { getPeriodStartDate } = require('../utils/globalPartyChart');
 const { enrichMediaWithPlayability } = require('../utils/mediaPlayability');
 const { normalizeChartSort, sortChartItems, chartReleaseDate } = require('../utils/chartSort');
 const { sumConfirmedTuneBytesByMediaId, tuneBytesFor } = require('../utils/mediaTuneBytes');
-const { stampViewerTipped } = require('../utils/viewerTipped');
+const {
+  normalizeListenState,
+  loadViewerListenIndex,
+  filterItemsByListenState,
+  stampViewerListen,
+} = require('../utils/listenState');
 const Collective = require('../models/Collective');
 const { venuesAtPlaceQuery, serializeVenueForPlace } = require('../utils/collectiveVenue');
 
@@ -317,9 +322,9 @@ async function rankMatchedMediaByPeriod(matchedMedia, startDate) {
 }
 
 /**
- * Place profile: origin-scoped media ranked by tip aggregate.
+ * Place profile: origin-scoped media ranked by TuneBytes.
  */
-async function getLocationProfile(rawPlaceId, { page = 1, limit = 50, timePeriod = 'all-time', sortBy = 'most-tipped', authenticated = false, viewerUserId = null } = {}) {
+async function getLocationProfile(rawPlaceId, { page = 1, limit = 50, timePeriod = 'all-time', sortBy = 'most-tunebytes', listenState = 'all', authenticated = false, viewerUserId = null } = {}) {
   const placeId = normalizePlaceId(rawPlaceId);
   if (!placeId) {
     const err = new Error('Place not found');
@@ -358,22 +363,31 @@ async function getLocationProfile(rawPlaceId, { page = 1, limit = 50, timePeriod
     ? await rankMatchedMediaByPeriod(matched, startDate)
     : matched;
 
-  const ordered = sortChartItems(ranked, chartSort, {
+  const tuneBytesByMedia = await sumConfirmedTuneBytesByMediaId(
+    ranked.map((m) => m._id),
+    { startDate: startDate || null }
+  );
+  const rankedWithTuneBytes = ranked.map((m) => ({
+    ...m,
+    tuneBytesEarned: tuneBytesFor(tuneBytesByMedia, m._id),
+  }));
+
+  const ordered = sortChartItems(rankedWithTuneBytes, chartSort, {
     getDate: (item) => item.createdAt || item.uploadedAt,
     getReleaseDate: (item) => chartReleaseDate(item),
     getTip: (item) => item.timePeriodBidValue ?? item.globalMediaAggregate ?? 0,
   });
 
-  const total = ordered.length;
-  const pageSlice = ordered.slice(skip, skip + limitNum);
+  const listen = normalizeListenState(listenState);
+  const listenIndex = listen === 'all' ? null : await loadViewerListenIndex(viewerUserId);
+  const listed = filterItemsByListenState(ordered, listen, listenIndex);
+  const total = listed.length;
+  const pageSlice = listed.slice(skip, skip + limitNum);
   const tipTotal = ordered.reduce((sum, m) => sum + (m.globalMediaAggregate || 0), 0);
 
   const pageIds = pageSlice.map((m) => m._id);
-  const [bidsByMediaId, tuneBytesByMedia] = await Promise.all([
-    loadBidsByMediaId(pageIds),
-    sumConfirmedTuneBytesByMediaId(pageIds),
-  ]);
-  const media = await stampViewerTipped(
+  const bidsByMediaId = await loadBidsByMediaId(pageIds);
+  const media = await stampViewerListen(
     pageSlice.map((m) => ({
       ...m,
       ...enrichMediaWithPlayability(m, { authenticated }),

@@ -7,6 +7,13 @@ const User = require('../models/User');
 const authMiddleware = require('../middleware/authMiddleware');
 const optionalAuthMiddleware = require('../middleware/optionalAuthMiddleware');
 const { stampViewerTipped } = require('../utils/viewerTipped');
+const {
+  normalizeListenState,
+  loadViewerListenIndex,
+  andListenFilter,
+  restrictIdList,
+  stampViewerListen,
+} = require('../utils/listenState');
 const { isValidObjectId } = require('../utils/validators');
 const axios = require('axios');
 const xml2js = require('xml2js');
@@ -52,7 +59,12 @@ const {
   locationScopeRanksByLocalTips,
 } = require('../utils/locationScope');
 const { computeTopLocations } = require('../utils/globalPartyChart');
-const { sumConfirmedTuneBytesByMediaId, tuneBytesFor } = require('../utils/mediaTuneBytes');
+const {
+  sumConfirmedTuneBytesByMediaId,
+  tuneBytesFor,
+  rankMediaByConfirmedTuneBytes,
+  rankIdListByTuneBytes,
+} = require('../utils/mediaTuneBytes');
 
 const router = express.Router();
 
@@ -1668,12 +1680,13 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
       genre, 
       tag,
       timeRange = 'all',
-      sortBy = 'globalMediaAggregate', // most-tipped aliases + newest/oldest/releaseDate/playCount/popularity
+      sortBy = 'most-tunebytes', // most-tipped / globalMediaAggregate + newest/oldest/releaseDate/playCount/popularity
       locationPlaceId: locationPlaceIdRaw,
       locationScope: locationScopeRaw,
     } = req.query;
 
     const isDateSort = sortBy === 'newest' || sortBy === 'oldest' || sortBy === 'releaseDate';
+    let chartBidIds = null;
     const dateMongoSort = sortBy === 'oldest'
       ? { releaseDate: 1, createdAt: 1 }
       : { releaseDate: -1, createdAt: -1 };
@@ -1681,9 +1694,11 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
     const limitNum = Math.min(parseInt(limit), 200);
     const locationPlaceId = typeof locationPlaceIdRaw === 'string' ? locationPlaceIdRaw.trim() : '';
     const locationScope = normalizeLocationScope(locationScopeRaw);
+    const listen = normalizeListenState(req.query.listen);
+    const listenIndex = listen === 'all' ? null : await loadViewerListenIndex(req.user?._id);
     
     // Build query for podcast episodes
-    const query = {
+    let query = {
       contentType: { $in: ['spoken'] },
       contentForm: { $in: ['podcastepisode'] }
     };
@@ -1788,6 +1803,8 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
           filteredMediaIds = [...idSet];
         }
 
+        filteredMediaIds = restrictIdList(filteredMediaIds, listen, listenIndex).map((id) => String(id));
+
         if (filteredMediaIds.length === 0) {
           episodes = [];
         } else {
@@ -1833,6 +1850,32 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
               .limit(limitNum)
               .lean();
             rankedMediaIds = ranked.map((m) => m._id.toString());
+          } else if (sortBy === 'most-tunebytes') {
+            let bidIds = null;
+            if (rankByLocalTips) {
+              const localBidQuery = {
+                status: 'active',
+                mediaId: { $in: filteredMediaIds },
+                bidderLocationAncestorIds: locationPlaceId,
+              };
+              if (bidTimeStartDate) localBidQuery.createdAt = { $gte: bidTimeStartDate };
+              const localBids = await Bid.find(localBidQuery).select('_id mediaId amount').lean();
+              bidIds = localBids.map((bid) => bid._id);
+              chartBidIds = bidIds;
+              for (const bid of localBids) {
+                const id = bid.mediaId?.toString();
+                if (!id) continue;
+                localTipTotals[id] = (localTipTotals[id] || 0) + (bid.amount || 0);
+              }
+            }
+            const totals = await sumConfirmedTuneBytesByMediaId(filteredMediaIds, {
+              startDate: bidTimeStartDate,
+              bidIds,
+            });
+            rankedMediaIds = rankIdListByTuneBytes(filteredMediaIds, totals, {
+              limit: limitNum,
+              keepZero: Boolean(locationPlaceId) && !rankByLocalTips,
+            }).map((row) => row.mediaId);
           } else if (useStoredGlobalAggregate) {
             const ranked = await Media.find({ _id: { $in: filteredMediaIds } })
               .select('_id globalMediaAggregate')
@@ -1917,6 +1960,7 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
         }
       }
     } else {
+      query = andListenFilter(query, listen, listenIndex);
       if (timeRange !== 'all') {
         const startDate = getTimeRangeStartDate(timeRange);
         if (startDate) {
@@ -1924,6 +1968,19 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
         }
       }
 
+      if (sortBy === 'most-tunebytes') {
+        const ranked = await rankMediaByConfirmedTuneBytes({ mediaMatch: query, limit: limitNum });
+        const rankedIds = ranked.map((row) => row.mediaId);
+        const fetched = rankedIds.length
+          ? await Media.find({ _id: { $in: rankedIds } })
+            .populate('addedBy', 'username')
+            .populate('podcastSeries', 'title coverArt genres tags')
+            .populate(populateEpisodeBids)
+            .lean()
+          : [];
+        const byId = new Map(fetched.map((episode) => [episode._id.toString(), episode]));
+        episodes = rankedIds.map((id) => byId.get(id.toString())).filter(Boolean);
+      } else {
       let sortObj = {};
       switch (sortBy) {
         case 'globalMediaAggregate':
@@ -1954,6 +2011,7 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
         .populate('podcastSeries', 'title coverArt genres tags')
         .populate(populateEpisodeBids)
         .lean();
+      }
     }
     
     episodes.forEach(episode => {
@@ -1962,7 +2020,12 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
       }
     });
 
-    const tuneBytesByMedia = await sumConfirmedTuneBytesByMediaId(episodes.map((episode) => episode._id));
+    const tuneBytesByMedia = await sumConfirmedTuneBytesByMediaId(
+      episodes.map((episode) => episode._id),
+      sortBy === 'most-tunebytes'
+        ? { startDate: bidTimeStartDate, bidIds: chartBidIds }
+        : {}
+    );
     episodes = episodes.map((episode) => ({
       ...episode,
       tuneBytesEarned: tuneBytesFor(tuneBytesByMedia, episode._id),
@@ -1990,7 +2053,7 @@ router.get('/chart', optionalAuthMiddleware, async (req, res) => {
       })
     ]);
 
-    episodes = await stampViewerTipped(episodes || [], req.user?._id || null);
+    episodes = await stampViewerListen(episodes || [], req.user?._id || null);
     const topLocations = await computeTopLocations({ startDate: bidTimeStartDate });
 
     res.json({
@@ -2026,16 +2089,22 @@ router.get('/top-episodes', async (req, res) => {
     const { limit = 10 } = req.query;
     const limitNum = Math.min(parseInt(limit), 50);
 
-    const topEpisodes = await Media.find({
-      contentType: { $in: ['spoken'] },
-      contentForm: { $in: ['podcastepisode'] },
-      globalMediaAggregate: { $gt: 0 }
-    })
-      .sort({ globalMediaAggregate: -1 })
-      .limit(limitNum)
-      .populate('podcastSeries', 'title coverArt genres tags')
-      .select('_id title coverArt description genres tags globalMediaAggregate podcastSeries')
-      .lean();
+    const ranked = await rankMediaByConfirmedTuneBytes({
+      mediaMatch: {
+        contentType: { $in: ['spoken'] },
+        contentForm: { $in: ['podcastepisode'] },
+      },
+      limit: limitNum,
+    });
+    const rankedIds = ranked.map((row) => row.mediaId);
+    const fetchedEpisodes = rankedIds.length
+      ? await Media.find({ _id: { $in: rankedIds } })
+        .populate('podcastSeries', 'title coverArt genres tags')
+        .select('_id title coverArt description genres tags globalMediaAggregate podcastSeries')
+        .lean()
+      : [];
+    const episodesById = new Map(fetchedEpisodes.map((episode) => [episode._id.toString(), episode]));
+    const topEpisodes = rankedIds.map((id) => episodesById.get(id.toString())).filter(Boolean);
 
     res.json({
       episodes: topEpisodes,
@@ -2063,52 +2132,54 @@ router.get('/top-series', async (req, res) => {
 
     console.log(`📊 Found ${episodesWithSeries} episodes with series and tips`);
 
-    // Aggregate episodes by podcastSeries, summing globalMediaAggregate
-    const topSeries = await Media.aggregate([
-      {
-        $match: {
-          contentType: { $in: ['spoken'] },
-          contentForm: { $in: ['podcastepisode'] },
-          podcastSeries: { $ne: null, $exists: true } // Only episodes with a series
-        }
-      },
+    const TuneBytesTransaction = require('../models/TuneBytesTransaction');
+    const topSeries = await TuneBytesTransaction.aggregate([
+      { $match: { status: 'confirmed' } },
       {
         $group: {
-          _id: '$podcastSeries',
-          totalGlobalMediaAggregate: { $sum: { $ifNull: ['$globalMediaAggregate', 0] } },
-          episodeCount: { $sum: 1 }
-        }
-      },
-      {
-        $match: {
-          totalGlobalMediaAggregate: { $gt: 0 } // Only series with tips
-        }
-      },
-      {
-        $sort: { totalGlobalMediaAggregate: -1 }
-      },
-      {
-        $limit: limitNum
+          _id: '$mediaId',
+          tuneBytes: { $sum: '$tuneBytesEarned' },
+        },
       },
       {
         $lookup: {
           from: 'media',
           localField: '_id',
           foreignField: '_id',
-          as: 'series'
-        }
+          as: 'episode',
+          pipeline: [
+            {
+              $match: {
+                contentType: { $in: ['spoken'] },
+                contentForm: { $in: ['podcastepisode'] },
+                podcastSeries: { $ne: null, $exists: true },
+              },
+            },
+            { $project: { podcastSeries: 1 } },
+          ],
+        },
       },
+      { $unwind: '$episode' },
       {
-        $unwind: {
-          path: '$series',
-          preserveNullAndEmptyArrays: false // Only keep series that exist
-        }
+        $group: {
+          _id: '$episode.podcastSeries',
+          tuneBytes: { $sum: '$tuneBytes' },
+          episodeCount: { $sum: 1 },
+        },
       },
+      { $match: { tuneBytes: { $gt: 0 } } },
+      { $sort: { tuneBytes: -1 } },
+      { $limit: limitNum },
       {
-        $match: {
-          'series.contentForm': { $in: ['podcastseries'] } // contentForm is an array, $in works for arrays
-        }
+        $lookup: {
+          from: 'media',
+          localField: '_id',
+          foreignField: '_id',
+          as: 'series',
+        },
       },
+      { $unwind: { path: '$series', preserveNullAndEmptyArrays: false } },
+      { $match: { 'series.contentForm': { $in: ['podcastseries'] } } },
       {
         $project: {
           _id: '$series._id',
@@ -2116,10 +2187,10 @@ router.get('/top-series', async (req, res) => {
           coverArt: '$series.coverArt',
           description: '$series.description',
           genres: '$series.genres',
-          totalGlobalMediaAggregate: 1,
-          episodeCount: 1
-        }
-      }
+          tuneBytes: 1,
+          episodeCount: 1,
+        },
+      },
     ]);
 
     console.log(`✅ Returning ${topSeries.length} top podcast series`);
