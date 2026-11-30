@@ -60,7 +60,7 @@ const TopTunes: React.FC<TopTunesProps> = ({ limit = 10, showHeader = true }) =>
       // const tagQueries = searchTerms.filter(term => term.startsWith('#')).map(term => term.substring(1));
       
       const response = await topTunesAPI.getTopTunes(
-        'globalMediaAggregate', 
+        'most-tunebytes', 
         fetchLimit, 
         timePeriod
         // searchQueries.length > 0 ? searchQueries.join(' ') : undefined,

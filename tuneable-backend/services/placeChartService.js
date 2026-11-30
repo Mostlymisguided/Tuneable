@@ -102,14 +102,15 @@ function rankPlacesFromMedia(media, { parentPlaceId = null, limit = DEFAULT_LIMI
     }
   }
 
-  return [...grouped.values()]
+  const ranked = [...grouped.values()]
     .sort(
       (a, b) =>
         b.supportPence - a.supportPence ||
         b.mediaCount - a.mediaCount ||
         a.name.localeCompare(b.name)
-    )
-    .slice(0, clampLimit(limit));
+    );
+  if (limit == null) return ranked;
+  return ranked.slice(0, clampLimit(limit));
 }
 
 function originMediaQuery(parentPlaceId) {
@@ -174,7 +175,7 @@ async function rankPlacesByOrigin({ parentPlaceId = null, limit = DEFAULT_LIMIT 
     .lean();
   
   const tuneBytesMap = await aggregateTuneBytesByOrigin(parentPlaceId);
-  const places = rankPlacesFromMedia(media, { parentPlaceId, limit });
+  const places = rankPlacesFromMedia(media, { parentPlaceId, limit: null });
 
   // Enrich with tune bytes
   for (const place of places) {
@@ -281,7 +282,6 @@ async function rankPlacesByTippers({ parentPlaceId = null, limit = DEFAULT_LIMIT
         },
       },
       { $sort: { supportPence: -1, bidCount: -1 } },
-      { $limit: capped * 3 }, // Get more to ensure we have enough after tune bytes sort
     ]);
     
     const places = rows.map(serializeTipperRow);
@@ -321,7 +321,6 @@ async function rankPlacesByTippers({ parentPlaceId = null, limit = DEFAULT_LIMIT
       },
     },
     { $sort: { supportPence: -1, bidCount: -1 } },
-    { $limit: capped * 3 }, // Get more to ensure we have enough after tune bytes sort
   ]);
   
   const places = rows.map(serializeTipperRow);

@@ -17,7 +17,7 @@ final class PodcastService {
         let tags: [String]?
     }
 
-    func getChart(category: String? = nil, genre: String? = nil, tag: String? = nil, timeRange: String = "all", sortBy: String = "globalMediaAggregate", limit: Int = 50) async throws -> (episodes: [PodcastEpisode], filters: ChartFilters?) {
+    func getChart(category: String? = nil, genre: String? = nil, tag: String? = nil, timeRange: String = "all", sortBy: String = "most-tunebytes", limit: Int = 50) async throws -> (episodes: [PodcastEpisode], filters: ChartFilters?) {
         var items: [URLQueryItem] = [
             URLQueryItem(name: "limit", value: "\(limit)"),
             URLQueryItem(name: "timeRange", value: timeRange),

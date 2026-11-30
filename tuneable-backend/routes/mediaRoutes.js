@@ -47,7 +47,11 @@ const {
 const { enrichMediaWithPlayability, playabilityOptionsFromRequest } = require('../utils/mediaPlayability');
 const { roundBpm } = require('../utils/bpm');
 const { bitrateToKbps } = require('../utils/bitrate');
-const { sumConfirmedTuneBytesByMediaId, tuneBytesFor } = require('../utils/mediaTuneBytes');
+const {
+  sumConfirmedTuneBytesByMediaId,
+  tuneBytesFor,
+  rankMediaByConfirmedTuneBytes,
+} = require('../utils/mediaTuneBytes');
 const {
   shouldClearRightsOnAttach,
   pendingRightsFields,
@@ -1629,7 +1633,32 @@ router.get('/top-tunes', async (req, res) => {
     }
     
     // Use new Media model, filtering for music content
-    let media = await Media.find(query)
+    let media;
+    if (sortBy === 'most-tunebytes' || sortBy === 'tuneBytes') {
+      const ranked = await rankMediaByConfirmedTuneBytes({
+        mediaMatch: query,
+        limit: limitNum * 2,
+      });
+      const rankedIds = ranked.map((row) => row.mediaId);
+      const fetched = rankedIds.length
+        ? await Media.find({ _id: { $in: rankedIds } })
+          .populate({
+            path: 'bids',
+            model: 'Bid',
+            populate: {
+              path: 'userId',
+              model: 'User',
+              select: 'username profilePic uuid',
+            },
+          })
+          .select('title artist producer featuring creatorNames duration coverArt globalMediaAggregate uploadedAt bids uuid slug contentType contentForm genres category tags')
+        : [];
+      const order = new Map(rankedIds.map((id, index) => [id.toString(), index]));
+      media = fetched.sort(
+        (a, b) => (order.get(a._id.toString()) ?? 0) - (order.get(b._id.toString()) ?? 0)
+      );
+    } else {
+    media = await Media.find(query)
       .sort(sortObj)
       .limit(limitNum * 2) // Get more results for filtering
       .populate({
@@ -1642,6 +1671,7 @@ router.get('/top-tunes', async (req, res) => {
         },
       })
       .select('title artist producer featuring creatorNames duration coverArt globalMediaAggregate uploadedAt bids uuid slug contentType contentForm genres category tags'); // Updated to schema grammar
+    }
 
     // Apply fuzzy tag matching on results if tags are specified
     if (tags && Array.isArray(tags) && tags.length > 0) {

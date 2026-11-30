@@ -2,7 +2,8 @@ import React from 'react';
 import { TrendingUp } from 'lucide-react';
 import { DEFAULT_COVER_ART } from '../constants';
 import EntertainingLoader from './EntertainingLoader';
-import { penceToPounds } from '../utils/currency';
+import { formatTuneBytes } from '../utils/formatTuneBytes';
+import { TuneBytesMark } from './TuneBytesMark';
 import { promoteCoverArt, useNotedCover } from '../utils/coverMemory';
 
 export interface PodcastSeriesItem {
@@ -11,7 +12,7 @@ export interface PodcastSeriesItem {
   coverArt?: string;
   description?: string;
   genres?: string[];
-  totalGlobalMediaAggregate: number;
+  tuneBytes?: number;
   episodeCount: number;
 }
 
@@ -88,8 +89,8 @@ function SeriesTile({
         <h3 className="text-white font-semibold text-sm line-clamp-2 group-hover:text-purple-200 transition-colors">
           {item.title}
         </h3>
-        <p className="text-purple-300 text-xs font-medium mt-1">
-          {penceToPounds(item.totalGlobalMediaAggregate)}
+        <p className="mt-1">
+          <TuneBytesMark label={formatTuneBytes(item.tuneBytes)} className="text-xs" />
         </p>
         <p className="text-gray-500 text-[10px] mt-0.5">
           {item.episodeCount} {item.episodeCount === 1 ? 'episode' : 'episodes'}
