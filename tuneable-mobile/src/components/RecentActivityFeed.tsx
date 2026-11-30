@@ -21,7 +21,7 @@ import {
   type TipHistoryResponse,
   type TuneBytesHistoryResponse,
 } from '@/src/api/user';
-import { ArtworkLoader } from '@/src/components/ArtworkCube';
+import { ShimmerBlock } from '@/src/components/Shimmer';
 import { TipSheet } from '@/src/components/TipSheet';
 import { formatPoundsFromPence, formatTuneBytes } from '@/src/lib/format';
 import { formatArtist } from '@/src/lib/media';
@@ -416,6 +416,31 @@ function ItemSeparator() {
   return <View style={styles.separator} />;
 }
 
+function ActivitySkeleton() {
+  return (
+    <View
+      style={styles.skeleton}
+      accessibilityRole="progressbar"
+      accessibilityLabel="Loading recent activity">
+      {[0, 1, 2].map((index) => (
+        <View
+          key={index}
+          style={styles.row}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants">
+          <ShimmerBlock width={48} height={48} radius={8} phase={index * 0.14} />
+          <View style={styles.skeletonCopy}>
+            <ShimmerBlock width="46%" height={10} radius={5} phase={index * 0.14} />
+            <ShimmerBlock width="82%" height={13} radius={5} phase={index * 0.14 + 0.05} />
+            <ShimmerBlock width="38%" height={10} radius={5} phase={index * 0.14 + 0.08} />
+          </View>
+          <ShimmerBlock width={32} height={10} radius={5} phase={index * 0.14} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function ActivityItem({
   row,
   onRegain,
@@ -593,7 +618,7 @@ export function RecentActivityFeed({
     <View style={styles.wrap}>
       <Text style={styles.title}>Recent activity</Text>
       {loading && rows.length === 0 ? (
-        <ArtworkLoader size="section" style={styles.loader} />
+        <ActivitySkeleton />
       ) : error && rows.length === 0 ? (
         <Text style={styles.emptyBody}>{error}</Text>
       ) : rows.length === 0 ? (
@@ -689,8 +714,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 10,
   },
-  loader: {
-    marginVertical: 16,
+  skeleton: {
+    gap: 12,
+  },
+  skeletonCopy: {
+    flex: 1,
+    gap: 6,
   },
   empty: {
     alignItems: 'flex-start',

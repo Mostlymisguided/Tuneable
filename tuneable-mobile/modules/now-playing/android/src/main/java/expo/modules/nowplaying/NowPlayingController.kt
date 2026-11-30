@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -21,7 +22,6 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.media.AudioAttributesCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import java.net.HttpURLConnection
 import java.net.URL
@@ -210,12 +210,7 @@ internal object NowPlayingController {
         MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
     )
     sessionActivity(context)?.let { created.setSessionActivity(it) }
-    created.setPlaybackToLocal(
-      AudioAttributesCompat.Builder()
-        .setUsage(AudioAttributesCompat.USAGE_MEDIA)
-        .setContentType(AudioAttributesCompat.CONTENT_TYPE_MUSIC)
-        .build()
-    )
+    created.setPlaybackToLocal(AudioManager.STREAM_MUSIC)
     session = created
     return created
   }

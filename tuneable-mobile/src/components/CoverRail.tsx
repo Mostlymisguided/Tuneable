@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '@/src/theme/colors';
 import { DEFAULT_COVER_ART } from '@/src/types/media';
 import { promoteCoverArt, RememberCover } from '@/src/lib/coverMemory';
+import { ShimmerBlock } from '@/src/components/Shimmer';
 
 export type CoverRailItem = {
   key: string;
@@ -25,6 +26,7 @@ type Props = {
   onOpen: (item: CoverRailItem, index: number) => void;
   onPlay: (item: CoverRailItem, index: number) => void;
   onQueue?: (item: CoverRailItem, index: number) => void;
+  loading?: boolean;
 };
 
 export function CoverRail({
@@ -39,6 +41,7 @@ export function CoverRail({
   onOpen,
   onPlay,
   onQueue,
+  loading = false,
 }: Props) {
   return (
     <View style={styles.section}>
@@ -51,7 +54,36 @@ export function CoverRail({
         ) : null}
       </View>
 
-      {items.length === 0 ? (
+      {loading && items.length === 0 ? (
+        <View
+          style={styles.skeletonRail}
+          accessibilityRole="progressbar"
+          accessibilityLabel={`Loading ${title}`}>
+          {[0, 1, 2].map((index) => (
+            <View
+              key={index}
+              style={styles.card}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants">
+              <ShimmerBlock width={132} height={132} radius={14} phase={index * 0.18} />
+              <ShimmerBlock
+                width={104}
+                height={12}
+                radius={6}
+                phase={index * 0.18 + 0.06}
+                style={styles.skeletonTitle}
+              />
+              <ShimmerBlock
+                width={68}
+                height={10}
+                radius={5}
+                phase={index * 0.18 + 0.1}
+                style={styles.skeletonSubtitle}
+              />
+            </View>
+          ))}
+        </View>
+      ) : items.length === 0 ? (
         <View style={styles.empty}>
           {emptyTitle ? <Text style={styles.emptyTitle}>{emptyTitle}</Text> : null}
           {emptyBody ? <Text style={styles.emptyBody}>{emptyBody}</Text> : null}
@@ -149,6 +181,17 @@ const styles = StyleSheet.create({
   rail: {
     paddingHorizontal: 16,
     gap: 12,
+  },
+  skeletonRail: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    gap: 12,
+  },
+  skeletonTitle: {
+    marginTop: 8,
+  },
+  skeletonSubtitle: {
+    marginTop: 6,
   },
   card: {
     width: 132,
