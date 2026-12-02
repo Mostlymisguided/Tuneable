@@ -59,6 +59,18 @@ function createSessionId(mediaId: string) {
 }
 
 const HEARTBEAT_MS = 15_000;
+// A replay, loop, or seek back to the start is a new play.
+// A jump in the first moments of a session is the track loading.
+const RESTART_GRACE_MS = 2_000;
+const RESTART_MIN_PREVIOUS_SECONDS = 3;
+const RESTART_MAX_POSITION_SECONDS = 1.5;
+
+function isTrackRestart(previousPosition: number, nextPosition: number, startedAt: string) {
+  const started = Date.parse(startedAt);
+  if (!Number.isFinite(started) || Date.now() - started < RESTART_GRACE_MS) return false;
+  return previousPosition > RESTART_MIN_PREVIOUS_SECONDS
+    && nextPosition <= RESTART_MAX_POSITION_SECONDS;
+}
 
 export function useListeningHistoryTracker({
   mediaId,
@@ -85,28 +97,6 @@ export function useListeningHistoryTracker({
   const sessionRef = useRef<Session | null>(null);
   const lastMediaIdRef = useRef<string | null>(mediaId || null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    snapshotRef.current = {
-      mediaId: mediaId || null,
-      title,
-      artist: artistLabel(artist),
-      coverArt: typeof coverArt === 'string' ? coverArt : '',
-      currentTime,
-      duration,
-      sourceType,
-      enabled,
-      isPlaying,
-    };
-    if (sessionRef.current && sessionRef.current.mediaId === (mediaId || null)) {
-      sessionRef.current.lastPosition = currentTime;
-      sessionRef.current.lastDuration = duration;
-      sessionRef.current.title = title;
-      sessionRef.current.artist = artistLabel(artist);
-      sessionRef.current.coverArt = typeof coverArt === 'string' ? coverArt : '';
-      sessionRef.current.sourceType = sourceType;
-    }
-  }, [artist, coverArt, currentTime, duration, enabled, isPlaying, mediaId, sourceType, title]);
 
   const stopHeartbeat = useCallback(() => {
     if (heartbeatRef.current) {
@@ -142,6 +132,57 @@ export function useListeningHistoryTracker({
       console.error('Failed to track listening history:', error);
     });
   }, []);
+
+  useEffect(() => {
+    const nextMediaId = mediaId || null;
+    const existing = sessionRef.current;
+    const restarted = Boolean(
+      existing
+      && existing.mediaId === nextMediaId
+      && isTrackRestart(existing.lastPosition, currentTime, existing.startedAt)
+    );
+
+    snapshotRef.current = {
+      mediaId: nextMediaId,
+      title,
+      artist: artistLabel(artist),
+      coverArt: typeof coverArt === 'string' ? coverArt : '',
+      currentTime,
+      duration,
+      sourceType,
+      enabled,
+      isPlaying,
+    };
+
+    if (restarted) {
+      flush(false);
+      sessionRef.current = null;
+      if (isPlaying && nextMediaId) {
+        sessionRef.current = {
+          sessionId: createSessionId(nextMediaId),
+          startedAt: new Date().toISOString(),
+          mediaId: nextMediaId,
+          title,
+          artist: artistLabel(artist),
+          coverArt: typeof coverArt === 'string' ? coverArt : '',
+          sourceType,
+          lastPosition: currentTime,
+          lastDuration: duration,
+        };
+        flush(false);
+      }
+      return;
+    }
+
+    if (sessionRef.current && sessionRef.current.mediaId === nextMediaId) {
+      sessionRef.current.lastPosition = currentTime;
+      sessionRef.current.lastDuration = duration;
+      sessionRef.current.title = title;
+      sessionRef.current.artist = artistLabel(artist);
+      sessionRef.current.coverArt = typeof coverArt === 'string' ? coverArt : '';
+      sessionRef.current.sourceType = sourceType;
+    }
+  }, [artist, coverArt, currentTime, duration, enabled, flush, isPlaying, mediaId, sourceType, title]);
 
   const ensureSession = useCallback(() => {
     const snapshot = snapshotRef.current;

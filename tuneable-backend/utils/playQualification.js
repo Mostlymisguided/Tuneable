@@ -2,7 +2,7 @@
  * Shared rules for counting a listening session as a play.
  * Bias toward under-counting: 30s of credible listen time, or 50% of duration.
  * A client "completed" flag or a seek forward does not qualify on its own.
- * At most one qualified play per listener per tune per day.
+ * Each playback is its own session, so a replay can count again.
  */
 
 const QUALIFIED_LISTEN_SECONDS = 30;
@@ -11,7 +11,6 @@ const COMPLETED_RATIO = 0.9;
 const HEARTBEAT_SLACK_SECONDS = 2;
 const FIRST_SAMPLE_MAX_SECONDS = 5;
 const MAX_CREDIT_SECONDS = 20;
-const PLAY_REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const VALID_SOURCE_TYPES = [
   'user_queue',
@@ -93,7 +92,6 @@ module.exports = {
   HEARTBEAT_SLACK_SECONDS,
   FIRST_SAMPLE_MAX_SECONDS,
   MAX_CREDIT_SECONDS,
-  PLAY_REPEAT_WINDOW_MS,
   VALID_SOURCE_TYPES,
   VALID_CLIENTS,
   toNonNegativeNumber,

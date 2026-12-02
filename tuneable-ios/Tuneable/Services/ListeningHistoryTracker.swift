@@ -22,6 +22,12 @@ final class ListeningHistoryTracker {
     private var lastIsPlaying = false
     private var heartbeat: Timer?
     private var backgroundObserver: NSObjectProtocol?
+    private let startedAtFormatter = ISO8601DateFormatter()
+    // A replay, loop, or seek back to the start is a new play.
+    // A jump in the first moments of a session is the track loading.
+    private let restartGrace: TimeInterval = 2
+    private let restartMinPrevious: TimeInterval = 3
+    private let restartMaxPosition: TimeInterval = 1.5
 
     private init() {
         backgroundObserver = NotificationCenter.default.addObserver(
@@ -51,6 +57,14 @@ final class ListeningHistoryTracker {
         }
 
         if let current = session, current.mediaId != mediaId {
+            flush(completed: false)
+            session = nil
+            lastIsPlaying = false
+            stopHeartbeat()
+        }
+
+        if let current = session, current.mediaId == mediaId,
+           isTrackRestart(previousPosition: current.lastPosition, nextPosition: currentTime, startedAt: current.startedAt) {
             flush(completed: false)
             session = nil
             lastIsPlaying = false
@@ -112,7 +126,7 @@ final class ListeningHistoryTracker {
         if session == nil || session?.mediaId != mediaId {
             session = Session(
                 sessionId: "\(mediaId):\(Int(Date().timeIntervalSince1970 * 1000)):\(UUID().uuidString.prefix(8))",
-                startedAt: ISO8601DateFormatter().string(from: Date()),
+                startedAt: startedAtFormatter.string(from: Date()),
                 mediaId: mediaId,
                 title: title,
                 artist: artist,
@@ -122,6 +136,12 @@ final class ListeningHistoryTracker {
                 lastDuration: duration
             )
         }
+    }
+
+    private func isTrackRestart(previousPosition: TimeInterval, nextPosition: TimeInterval, startedAt: String) -> Bool {
+        guard let started = startedAtFormatter.date(from: startedAt) else { return false }
+        if Date().timeIntervalSince(started) < restartGrace { return false }
+        return previousPosition > restartMinPrevious && nextPosition <= restartMaxPosition
     }
 
     private func applyProgress(

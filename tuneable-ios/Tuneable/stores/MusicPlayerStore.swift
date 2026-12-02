@@ -64,7 +64,8 @@ final class MusicPlayerStore: ObservableObject {
 
     func previous() {
         if currentTime > 3 {
-            currentTime = 0
+            seek(to: 0)
+            syncListeningHistory()
             return
         }
         guard hasPrevious else { return }

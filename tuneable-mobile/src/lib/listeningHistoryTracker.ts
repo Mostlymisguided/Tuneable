@@ -35,6 +35,18 @@ type Session = {
 };
 
 const HEARTBEAT_MS = 15_000;
+// A replay, loop, or seek back to the start is a new play.
+// A jump in the first moments of a session is the track loading.
+const RESTART_GRACE_MS = 2_000;
+const RESTART_MIN_PREVIOUS_SECONDS = 3;
+const RESTART_MAX_POSITION_SECONDS = 1.5;
+
+function isTrackRestart(previousPosition: number, nextPosition: number, startedAt: string) {
+  const started = Date.parse(startedAt);
+  if (!Number.isFinite(started) || Date.now() - started < RESTART_GRACE_MS) return false;
+  return previousPosition > RESTART_MIN_PREVIOUS_SECONDS
+    && nextPosition <= RESTART_MAX_POSITION_SECONDS;
+}
 
 let session: Session | null = null;
 let lastIsPlaying = false;
@@ -115,6 +127,17 @@ export function syncListeningHistory(input: ListeningHistorySyncInput) {
   }
 
   if (session && session.mediaId !== input.mediaId) {
+    flush(false);
+    session = null;
+    stopHeartbeat();
+    lastIsPlaying = false;
+  }
+
+  if (
+    session
+    && session.mediaId === input.mediaId
+    && isTrackRestart(session.lastPosition, input.currentTime, session.startedAt)
+  ) {
     flush(false);
     session = null;
     stopHeartbeat();

@@ -150,7 +150,7 @@ describe('trackListeningSession', () => {
     expect(Media.updateOne).not.toHaveBeenCalled();
   });
 
-  it('does not increment when this listener already counted a play today', async () => {
+  it('counts a later session even when this listener already played the tune', async () => {
     const existing = historyDoc({
       listenDurationSeconds: 15,
       lastPositionSeconds: 15,
@@ -162,19 +162,24 @@ describe('trackListeningSession', () => {
       }
       return Promise.resolve(existing);
     });
-    ListeningHistory.findOneAndUpdate.mockResolvedValue(existing);
+    const saved = historyDoc({ listenDurationSeconds: 35 });
+    ListeningHistory.findOneAndUpdate
+      .mockResolvedValueOnce(saved)
+      .mockResolvedValueOnce({ ...saved, countedAsPlay: true });
 
     const result = await trackListeningSession({
       userId,
       mediaId: mediaId.toString(),
-      sessionId: 'session-1',
+      sessionId: 'session-2',
       currentTime: 35,
       duration: 200,
     });
 
-    expect(result.playCounted).toBe(false);
-    expect(Media.updateOne).not.toHaveBeenCalled();
-    expect(ListeningHistory.findOneAndUpdate).toHaveBeenCalledTimes(1);
+    expect(result.playCounted).toBe(true);
+    expect(Media.updateOne).toHaveBeenCalledWith(
+      { _id: mediaId },
+      { $inc: { playCount: 1 } }
+    );
   });
 
   it('does not increment again on a later heartbeat of the same session', async () => {

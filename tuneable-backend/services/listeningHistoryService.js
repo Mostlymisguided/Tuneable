@@ -3,7 +3,6 @@ const { uuidv7 } = require('uuidv7');
 const Media = require('../models/Media');
 const ListeningHistory = require('../models/ListeningHistory');
 const {
-  PLAY_REPEAT_WINDOW_MS,
   computeCompletionPercent,
   credibleListenDelta,
   isCompletedPlay,
@@ -93,9 +92,9 @@ function formatPlaySession(entry) {
 
 /**
  * Upsert a listening session. The first time a session crosses the
- * qualified-play threshold, increment Media.playCount exactly once,
- * and at most once per listener per tune per day.
- * Listen time follows playback, so a seek ahead does not count.
+ * qualified-play threshold, increment Media.playCount exactly once.
+ * A later session of the same tune can count again. Listen time follows
+ * playback, so a seek ahead does not count.
  */
 async function trackListeningSession({
   userId,
@@ -202,19 +201,6 @@ async function trackListeningSession({
 
   let playCounted = false;
   if (qualified && !history.countedAsPlay) {
-    const windowStart = new Date(now.getTime() - PLAY_REPEAT_WINDOW_MS);
-    const alreadyCountedToday = await ListeningHistory.findOne({
-      userId,
-      mediaId: media._id,
-      countedAsPlay: true,
-      qualifiedAt: { $gte: windowStart },
-      _id: { $ne: history._id },
-    });
-
-    if (alreadyCountedToday) {
-      return { history, playCounted: false };
-    }
-
     const claimed = await ListeningHistory.findOneAndUpdate(
       { _id: history._id, countedAsPlay: { $ne: true } },
       {
