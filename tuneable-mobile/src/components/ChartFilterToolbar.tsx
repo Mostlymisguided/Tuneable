@@ -26,6 +26,7 @@ import {
   LISTEN_STATE_HINT,
   LISTEN_STATE_OPTIONS,
   listenStateLabel,
+  listenStateTriggerLabel,
   type ListenState,
 } from '@/src/lib/listenState';
 type PeriodOption = { key: string; label: string };
@@ -206,7 +207,7 @@ export function ChartFilterToolbar({
         {showListen && onListenStateChange && onToggleListenPanel ? (
           <FilterTrigger
             icon="sparkles-outline"
-            label={listenStateLabel(listenState)}
+            label={listenStateTriggerLabel(listenState)}
             active={showListenPanel || listenState !== 'all'}
             onPress={onToggleListenPanel}
             accessibilityLabel={`Show ${listenStateLabel(listenState)}`}

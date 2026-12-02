@@ -14,6 +14,12 @@ export function listenStateLabel(state: ListenState): string {
   return LISTEN_STATE_OPTIONS.find((option) => option.key === state)?.label ?? 'All';
 }
 
+/** Collapsed chart button. "All" already labels BPM and playable, so the unfiltered state says Show. */
+export function listenStateTriggerLabel(state: ListenState): string {
+  if (state === 'all') return 'Show';
+  return listenStateLabel(state);
+}
+
 type ListenFlags = {
   viewerTipped?: boolean;
   viewerHeard?: boolean;

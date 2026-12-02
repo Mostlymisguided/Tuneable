@@ -3,6 +3,7 @@ import {
   LISTEN_STATE_HINT,
   LISTEN_STATE_OPTIONS,
   listenStateLabel,
+  listenStateTriggerLabel,
   type ListenState,
 } from '../utils/listenState';
 
@@ -13,15 +14,16 @@ type TriggerProps = {
 };
 
 export function ListenStateTrigger({ state, open, onToggle }: TriggerProps) {
-  const label = listenStateLabel(state);
+  const selection = listenStateLabel(state);
+  const label = listenStateTriggerLabel(state);
   const active = open || state !== 'all';
 
   return (
     <button
       type="button"
       onClick={onToggle}
-      title={`Show: ${label}`}
-      aria-label={`Show ${label}`}
+      title={`Show: ${selection}`}
+      aria-label={`Show ${selection}`}
       aria-expanded={open}
       className={`px-3 sm:px-4 py-2 rounded-lg hover:bg-gray-700 text-gray-200 font-medium transition-colors text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 ${
         active ? 'bg-gray-700 ring-1 ring-purple-500/50' : 'bg-gray-800'

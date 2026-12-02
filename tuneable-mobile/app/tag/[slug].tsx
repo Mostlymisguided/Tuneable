@@ -13,7 +13,7 @@ import { ArtworkLoader } from '@/src/components/ArtworkCube';
 import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { tagAPI, type TagPlaceChip } from '@/src/api/tags';
 import { ListenStatePanel } from '@/src/components/ListenStatePanel';
-import { listenStateLabel, type ListenState } from '@/src/lib/listenState';
+import { listenStateLabel, listenStateTriggerLabel, type ListenState } from '@/src/lib/listenState';
 import { mediaAPI } from '@/src/api/media';
 import { podcastsAPI } from '@/src/api/podcasts';
 import { ChartTrackRow } from '@/src/components/ChartTrackRow';
@@ -477,7 +477,7 @@ export default function TagProfileScreen() {
                 (showListenPanel || listenState !== 'all') && styles.timeTriggerActive,
               ]}>
               <Ionicons name="sparkles-outline" size={14} color={colors.accentLight} />
-              <Text style={styles.timeTriggerLabel}>{listenStateLabel(listenState)}</Text>
+              <Text style={styles.timeTriggerLabel}>{listenStateTriggerLabel(listenState)}</Text>
             </Pressable>
           ) : null}
           {!isPodcast ? (
