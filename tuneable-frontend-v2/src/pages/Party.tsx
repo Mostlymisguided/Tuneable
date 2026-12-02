@@ -3845,6 +3845,8 @@ const Party: React.FC<PartyProps> = ({ headerVariant = 2 }) => {
           viewerAggregate={confirmationTipStats.viewerAggregate}
           viewerIsChampion={confirmationTipStats.viewerIsChampion}
           viewerRank={confirmationTipStats.viewerRank}
+          mediaId={pendingMedia?._id || pendingMedia?.id}
+          initialProjectionPeriod={selectedTimePeriod}
           mediaTitle={pendingMedia?.title || 'Unknown'}
           mediaArtist={Array.isArray(pendingMedia?.artist) 
             ? pendingMedia.artist[0]?.name || pendingMedia.artist[0] || 'Unknown Artist'

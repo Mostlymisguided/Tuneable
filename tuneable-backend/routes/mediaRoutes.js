@@ -4133,6 +4133,25 @@ router.get('/:mediaId/location-rankings', async (req, res) => {
   }
 });
 
+// @route   POST /api/media/:mediaId/tip-projection
+// @desc    Where this tip amount lands on tip charts, priced once per open
+// @access  Private
+router.post('/:mediaId/tip-projection', authMiddleware, async (req, res) => {
+  try {
+    const media = await findPlayableMedia(req.params.mediaId);
+    if (!media) {
+      return res.status(404).json({ error: 'Media not found' });
+    }
+    const { projectTipPlacement } = require('../services/tipProjectionService');
+    const projection = await projectTipPlacement(media, req.body || {});
+    res.json(projection);
+  } catch (error) {
+    const status = error.status || 500;
+    if (status >= 500) console.error('Error projecting tip placement:', error);
+    res.status(status).json({ error: error.message || 'Could not project this tip' });
+  }
+});
+
 // @route   GET /api/media/:mediaId/champions
 // @desc    Tip-aggregate champions for a media item (global or Mapbox place scope)
 // @access  Public

@@ -880,6 +880,8 @@ const TagProfile: React.FC = () => {
         viewerAggregate={tipStats.viewerAggregate}
         viewerIsChampion={tipStats.viewerIsChampion}
         viewerRank={tipStats.viewerRank}
+        mediaId={tipTarget?._id}
+        initialProjectionPeriod={selectedTimePeriod}
         mediaTitle={tipTarget?.title || ''}
         mediaArtist={
           tipTarget?.podcastSeries?.title || tipTarget?.podcastTitle || 'Podcast'

@@ -402,6 +402,7 @@ export function MusicChartScreen({ onChartKindChange }: Props) {
         subtitle={tipTarget ? formatArtist(tipTarget.artist) : undefined}
         balancePence={user?.balance ?? 0}
         tipMedia={tipTarget}
+        projectionPeriod={period}
         onClose={() => setTipTarget(null)}
         onConfirm={onConfirmTip}
       />

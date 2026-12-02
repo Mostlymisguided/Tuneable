@@ -331,6 +331,7 @@ export function BookChartScreen({ onChartKindChange }: Props) {
         subtitle={tipTarget ? getCreatorDisplay(tipTarget) : undefined}
         balancePence={user?.balance ?? 0}
         tipMedia={tipTarget}
+        projectionPeriod={period}
         onClose={() => setTipTarget(null)}
         onConfirm={onConfirmTip}
       />

@@ -1,6 +1,7 @@
 import type { AxiosRequestConfig } from 'axios';
 import { api } from './client';
 import { AUDIO_FORMAT_MIME, getAudioUploadFormat } from '@/src/lib/audioUpload';
+import type { TipProjection } from '@/src/lib/tipProjection';
 import type {
   ChartMediaItem,
   MediaChampionsResponse,
@@ -148,6 +149,24 @@ export const mediaAPI = {
         ...(tags.length > 0 ? { tags } : {}),
         ...(currentLocation ? { currentLocation } : {}),
       }
+    );
+    return response.data;
+  },
+
+  previewTipPlacement: async (
+    mediaId: string,
+    body: {
+      tipPence: number;
+      timePeriod?: string;
+      tags?: string[];
+      placeId?: string | null;
+      placeLabel?: string | null;
+      aimRank?: number;
+    }
+  ): Promise<TipProjection> => {
+    const response = await api.post<TipProjection>(
+      `/media/${encodeURIComponent(mediaId)}/tip-projection`,
+      body
     );
     return response.data;
   },

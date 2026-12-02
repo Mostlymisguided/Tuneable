@@ -660,6 +660,7 @@ const RecentActivityFeed: React.FC<Props> = ({ refreshKey = 0 }) => {
         }}
         bidAmount={tipTarget?.regainPence ? tipTarget.regainPence / 100 : 0.01}
         minTip={0.01}
+        mediaId={tipTarget?.mediaId}
         mediaTitle={tipTarget?.title || 'Untitled'}
         mediaArtist={tipTarget?.artist}
         userBalance={penceToPoundsNumber(user?.balance)}

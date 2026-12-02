@@ -938,6 +938,7 @@ const SearchPage: React.FC = () => {
           return Number.isFinite(parsed) ? parsed : (party?.minimumBid || 0.01);
         })()}
         minTip={party?.minimumBid || 0.01}
+        mediaId={pendingMedia?.isLocal ? pendingMedia.id : undefined}
         mediaTitle={pendingMedia?.title || 'Unknown'}
         mediaArtist={pendingMedia?.artist}
         userBalance={penceToPoundsNumber((user as any)?.balance)}

@@ -1246,6 +1246,19 @@ export const mediaAPI = {
     };
   },
 
+  /** Where a tip amount would place this media on tip charts. */
+  previewTipPlacement: async (mediaId: string, body: {
+    tipPence: number;
+    timePeriod?: string;
+    tags?: string[];
+    placeId?: string | null;
+    placeLabel?: string | null;
+    aimRank?: number;
+  }) => {
+    const response = await api.post(`/media/${encodeURIComponent(mediaId)}/tip-projection`, body);
+    return response.data as import('../utils/tipProjection').TipProjection;
+  },
+
   /** Tipper claims tags post-tip, or agrees with top £-backed tags. */
   claimMediaTags: async (
     mediaId: string,

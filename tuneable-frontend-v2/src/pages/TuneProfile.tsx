@@ -4046,6 +4046,7 @@ const TuneProfile: React.FC = () => {
         viewerAggregate={mediaChampionTip?.viewerAggregate}
         viewerIsChampion={mediaChampionTip?.viewerIsChampion}
         viewerRank={mediaChampionTip?.viewerRank}
+        mediaId={media?._id}
         mediaTitle={media?.title || 'Unknown'}
         mediaArtist={media?.artist}
         userBalance={penceToPoundsNumber((user as any)?.balance)}

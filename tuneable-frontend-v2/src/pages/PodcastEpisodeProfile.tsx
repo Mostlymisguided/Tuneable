@@ -3691,6 +3691,7 @@ const PodcastEpisodeProfile: React.FC = () => {
         viewerAggregate={mediaChampionTip?.viewerAggregate}
         viewerIsChampion={mediaChampionTip?.viewerIsChampion}
         viewerRank={mediaChampionTip?.viewerRank}
+        mediaId={media?._id}
         mediaTitle={media?.title || 'Unknown'}
         mediaArtist={
           seriesTitle

@@ -49,6 +49,7 @@ import {
   type TipBidLike,
   type TipViewerLike,
 } from '@/src/lib/tipStats';
+import { TipProjectionPanel } from '@/src/components/TipProjectionPanel';
 import { colors } from '@/src/theme/colors';
 
 export type TipMediaLike = {
@@ -94,6 +95,8 @@ type Props = {
   tipMedia?: TipMediaLike;
   /** Tags pre-selected when the sheet opens (for example the tag page the tip came from). */
   initialTags?: string[];
+  /** Chart period the placement quote opens on. Defaults to today. */
+  projectionPeriod?: string | null;
   minTip?: number;
   onClose: () => void;
   onConfirm: (amountPounds: number, tags: string[]) => Promise<unknown>;
@@ -111,6 +114,7 @@ export function TipSheet({
   initialAmountPounds = null,
   tipMedia = null,
   initialTags,
+  projectionPeriod = null,
   minTip = 0.01,
   onClose,
   onConfirm,
@@ -124,6 +128,7 @@ export function TipSheet({
   const [error, setError] = useState<string | null>(null);
   const [tagInput, setTagInput] = useState('');
   const [tags, setTags] = useState<string[]>([]);
+  const [projectionOpen, setProjectionOpen] = useState(false);
   const [currentLocation, setCurrentLocation] = useState(getTipCurrentLocation);
   const [locationStatus, setLocationStatus] = useState<CurrentLocationStatus>(
     getCurrentLocationStatus
@@ -284,6 +289,7 @@ export function TipSheet({
       setSubmitting(false);
       setTagInput('');
       setTags(appendTipChips([], initialTags || []));
+      setProjectionOpen(false);
     })();
     return () => {
       cancelled = true;
@@ -398,6 +404,8 @@ export function TipSheet({
     windowHeight * 0.92 - (headerHeight || windowHeight * 0.5)
   );
 
+  const tipMediaId = tipMedia?._id || tipMedia?.id || tipMedia?.uuid || null;
+
   const currentStatusLabel =
     currentLabel ||
     (locationStatus === 'denied'
@@ -501,6 +509,15 @@ export function TipSheet({
                   </Pressable>
                 );
               })}
+              {tipMediaId ? (
+                <Pressable
+                  disabled={submitting}
+                  onPress={() => setProjectionOpen(true)}
+                  style={[styles.tipChip, submitting && styles.tipChipDisabled]}
+                  accessibilityLabel="Where this tip lands">
+                  <Ionicons name="sparkles-outline" size={14} color="#e9d5ff" />
+                </Pressable>
+              ) : null}
             </View>
           </View>
           <ScrollView
@@ -509,7 +526,24 @@ export function TipSheet({
             keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.sheetContent}>
-            {user ? (
+            {projectionOpen && tipMediaId ? (
+              <TipProjectionPanel
+                mediaId={tipMediaId}
+                tipPounds={amount}
+                minTipPounds={minTip}
+                tags={tags}
+                placeId={currentLocation?.placeId || user?.homeLocation?.placeId || null}
+                placeLabel={
+                  currentLocation?.placeId
+                    ? currentLabel
+                    : homeLabel
+                }
+                initialPeriod={projectionPeriod}
+                onSetAmount={applyAmount}
+                onClose={() => setProjectionOpen(false)}
+              />
+            ) : null}
+            {projectionOpen ? null : user ? (
               <View
                 style={[
                   styles.influenceCard,

@@ -763,6 +763,7 @@ const Books: React.FC = () => {
         viewerAggregate={selectedBookTipStats.viewerAggregate}
         viewerIsChampion={selectedBookTipStats.viewerIsChampion}
         viewerRank={selectedBookTipStats.viewerRank}
+        mediaId={selectedBook?._id}
         mediaTitle={selectedBook?.title || ''}
         mediaArtist={selectedBook ? bookAuthorLine(selectedBook) : ''}
         userBalance={user ? penceToPoundsNumber(user.balance) : 0}

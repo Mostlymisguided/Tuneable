@@ -387,6 +387,7 @@ const TippedMediaQueueList: React.FC<TippedMediaQueueListProps> = ({
         viewerAggregate={tipStats.viewerAggregate}
         viewerIsChampion={tipStats.viewerIsChampion}
         viewerRank={tipStats.viewerRank}
+        mediaId={itemToTip?._id}
         mediaTitle={itemToTip?.title || 'Unknown'}
         mediaArtist={itemToTip ? getCreatorDisplay(itemToTip) : undefined}
         userBalance={penceToPoundsNumber((user as any)?.balance)}

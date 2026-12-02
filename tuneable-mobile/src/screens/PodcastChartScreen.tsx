@@ -357,6 +357,13 @@ export function PodcastChartScreen({ onChartKindChange }: Props) {
         subtitle={tipTarget ? seriesTitle(tipTarget) : undefined}
         balancePence={user?.balance ?? 0}
         tipMedia={tipTarget}
+        projectionPeriod={
+          period === 'day' ? 'today'
+          : period === 'week' ? 'this-week'
+          : period === 'month' ? 'this-month'
+          : period === 'year' ? 'this-year'
+          : 'all-time'
+        }
         onClose={() => setTipTarget(null)}
         onConfirm={onConfirmTip}
       />

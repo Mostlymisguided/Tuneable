@@ -1553,6 +1553,7 @@ const PodcastSeriesProfile: React.FC = () => {
         viewerAggregate={selectedEpisodeTipStats.viewerAggregate}
         viewerIsChampion={selectedEpisodeTipStats.viewerIsChampion}
         viewerRank={selectedEpisodeTipStats.viewerRank}
+        mediaId={selectedEpisode?._id}
         mediaTitle={selectedEpisode?.title || ''}
         mediaArtist={series.host && series.host.length > 0 ? series.host[0].name : series.title}
         userBalance={user ? penceToPoundsNumber((user as any).balance) : 0}

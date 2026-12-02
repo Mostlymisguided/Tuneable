@@ -712,6 +712,7 @@ export default function TagProfileScreen() {
         }
         balancePence={user?.balance ?? 0}
         tipMedia={tipTarget}
+        projectionPeriod={period}
         initialTags={tagName ? [tagName] : undefined}
         onClose={() => setTipTarget(null)}
         onConfirm={onConfirmTip}

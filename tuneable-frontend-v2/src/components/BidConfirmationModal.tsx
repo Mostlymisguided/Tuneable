@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { X, Music, Tag, AlertCircle, Loader2, MapPin, Minus, Plus, Navigation } from 'lucide-react';
+import { X, Music, Tag, AlertCircle, Loader2, MapPin, Minus, Plus, Navigation, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from '../utils/toast';
 import { isLocationMatch, formatLocation, formatLocationFilter } from '../utils/locationHelpers';
@@ -12,6 +12,7 @@ import { isGeolocationSupported } from '../utils/currentLocationCache';
 import { appendTipChips, isKnownElement, normalizeTipChipForDisplay } from '../utils/elementNormalizer';
 import { tagsMatch } from '../utils/tagNormalizer';
 import TipStatChips from './TipStatChips';
+import TipProjectionDialog from './TipProjectionDialog';
 import { viewerChampionStatusLabel } from '../utils/tipStats';
 import { TipAmountWheel, useCoarsePointer } from './TipAmountWheel';
 import WaveformBars, { waveformPeaksOf, type TipMoment } from './WaveformBars';
@@ -61,6 +62,10 @@ interface BidConfirmationModalProps {
   initialTags?: string[];
   /** Existing media tags. Shown unselected so the tipper can agree with them. */
   existingTags?: string[] | null;
+  /** Media id for the chart-placement quote. The sparkles chip stays hidden without it. */
+  mediaId?: string | null;
+  /** Chart period to open the placement quote on. Defaults to today. */
+  initialProjectionPeriod?: string | null;
 }
 
 const BidConfirmationModal: React.FC<BidConfirmationModalProps> = ({
@@ -85,6 +90,8 @@ const BidConfirmationModal: React.FC<BidConfirmationModalProps> = ({
   existingTags,
   waveformPeaks,
   durationSeconds,
+  mediaId,
+  initialProjectionPeriod,
 }) => {
   const [submitting, setSubmitting] = useState(false);
   const sawLoading = useRef(false);
@@ -99,6 +106,7 @@ const BidConfirmationModal: React.FC<BidConfirmationModalProps> = ({
   const scannedPeaks = waveformPeaksOf(waveformPeaks);
   const momentDuration = typeof durationSeconds === 'number' && durationSeconds > 0 ? durationSeconds : 0;
   const [isEnablingCurrentLocation, setIsEnablingCurrentLocation] = useState(false);
+  const [projectionOpen, setProjectionOpen] = useState(false);
   const coarsePointer = useCoarsePointer();
   const { user: authUser, refreshUser } = useAuth();
   const liveBalancePounds =
@@ -186,6 +194,7 @@ const BidConfirmationModal: React.FC<BidConfirmationModalProps> = ({
       setMarkOpen(false);
       setMarkRatio(0);
       setMomentNote('');
+      setProjectionOpen(false);
     }
   }, [isOpen]);
 
@@ -408,16 +417,30 @@ const BidConfirmationModal: React.FC<BidConfirmationModalProps> = ({
           )}
 
           {/* Tip stat shortcuts */}
-          <TipStatChips
-            className="mt-4 flex w-full items-center justify-center flex-wrap gap-2"
-            minTip={minTip}
-            avgTip={avgTip}
-            championAggregate={championAggregate}
-            viewerAggregate={viewerAggregate}
-            viewerIsChampion={viewerIsChampion}
-            disabled={isLoading}
-            onSelect={setAmountTo}
-          />
+          <div className="mt-4 flex w-full items-center justify-center flex-wrap gap-2">
+            <TipStatChips
+              className="contents"
+              minTip={minTip}
+              avgTip={avgTip}
+              championAggregate={championAggregate}
+              viewerAggregate={viewerAggregate}
+              viewerIsChampion={viewerIsChampion}
+              disabled={isLoading}
+              onSelect={setAmountTo}
+            />
+            {mediaId ? (
+              <button
+                type="button"
+                onClick={() => setProjectionOpen(true)}
+                disabled={isLoading}
+                title="Where this tip lands, by tips"
+                aria-label="Where this tip lands"
+                className="px-3 py-1 rounded-full border text-xs transition-colors bg-purple-800/50 border-purple-500/40 text-purple-200 hover:bg-purple-600 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            ) : null}
+          </div>
 
           {!isAmountValid && (
             <p className="mt-3 text-xs text-red-400 text-center">
@@ -701,6 +724,20 @@ const BidConfirmationModal: React.FC<BidConfirmationModalProps> = ({
           </button>
         </div>
       </div>
+      {mediaId ? (
+        <TipProjectionDialog
+          open={projectionOpen}
+          onClose={() => setProjectionOpen(false)}
+          mediaId={mediaId}
+          tipPounds={effectiveAmount}
+          minTipPounds={minTip}
+          tags={tags}
+          placeId={currentLocation?.placeId || homeLocation?.placeId || null}
+          placeLabel={currentLocation?.placeId ? (currentLabel || null) : homeLabel}
+          initialPeriod={initialProjectionPeriod}
+          onSetAmount={setAmountTo}
+        />
+      ) : null}
     </div>
   );
 };

@@ -1091,6 +1091,7 @@ const ArtistCatalogPage: React.FC = () => {
           viewerAggregate={tipStats.viewerAggregate}
           viewerIsChampion={tipStats.viewerIsChampion}
           viewerRank={tipStats.viewerRank}
+          mediaId={itemToTip?.mediaId}
           mediaTitle={itemToTip?.title || 'Unknown'}
           mediaArtist={itemToTip?.artist}
           userBalance={penceToPoundsNumber((user as { balance?: number } | null)?.balance)}

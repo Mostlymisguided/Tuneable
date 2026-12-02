@@ -4777,6 +4777,7 @@ const UserProfile: React.FC = () => {
         viewerAggregate={libraryChampionTip?.viewerAggregate}
         viewerIsChampion={libraryChampionTip?.viewerIsChampion}
         viewerRank={libraryChampionTip?.viewerRank}
+        mediaId={libraryItemToTip?.mediaId}
         mediaTitle={libraryItemToTip?.title || 'Unknown'}
         mediaArtist={libraryItemToTip?.artist || 'Unknown Artist'}
         userBalance={penceToPoundsNumber((currentUser as any)?.balance)}
@@ -4805,6 +4806,7 @@ const UserProfile: React.FC = () => {
         viewerAggregate={addTuneChampionTip?.viewerAggregate}
         viewerIsChampion={addTuneChampionTip?.viewerIsChampion}
         viewerRank={addTuneChampionTip?.viewerRank}
+        mediaId={pendingAddTuneResult?._id || pendingAddTuneResult?.id}
         mediaTitle={pendingAddTuneResult?.title || 'Unknown'}
         mediaArtist={
           Array.isArray(pendingAddTuneResult?.artist)

@@ -204,6 +204,7 @@ const BookProfile: React.FC = () => {
         viewerAggregate={tipStats.viewerAggregate}
         viewerIsChampion={tipStats.viewerIsChampion}
         viewerRank={tipStats.viewerRank}
+        mediaId={book._id}
         mediaTitle={book.title}
         mediaArtist={authors}
         userBalance={penceToPoundsNumber((user as any)?.balance)}

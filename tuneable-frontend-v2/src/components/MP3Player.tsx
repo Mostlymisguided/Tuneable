@@ -677,6 +677,7 @@ const MP3Player: React.FC<MP3PlayerProps> = ({ media }) => {
         viewerAggregate={championTip?.viewerAggregate}
         viewerIsChampion={championTip?.viewerIsChampion}
         viewerRank={championTip?.viewerRank}
+        mediaId={media._id || media.id}
         mediaTitle={media.title}
         mediaArtist={media.artist}
         userBalance={penceToPoundsNumber((user as any)?.balance)}

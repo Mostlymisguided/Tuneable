@@ -553,6 +553,7 @@ const PersistentPodcastPlayer: React.FC = () => {
         viewerAggregate={championTip?.viewerAggregate}
         viewerIsChampion={championTip?.viewerIsChampion}
         viewerRank={championTip?.viewerRank}
+        mediaId={currentEpisode?._id || currentEpisode?.id}
         mediaTitle={currentEpisode?.title || 'Unknown'}
         mediaArtist={currentEpisode?.artist || currentEpisode?.podcastTitle || currentEpisode?.podcastSeries?.title || 'Unknown show'}
         userBalance={penceToPoundsNumber((user as any)?.balance)}

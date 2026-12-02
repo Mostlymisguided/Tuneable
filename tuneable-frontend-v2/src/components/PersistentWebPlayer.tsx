@@ -903,6 +903,7 @@ const PersistentWebPlayer: React.FC = () => {
 
 
       <BidConfirmationModal
+        mediaId={currentMedia?._id || currentMedia?.id}
         isOpen={isTipModalOpen}
         onClose={() => setIsTipModalOpen(false)}
         onConfirm={handlePlaceTip}

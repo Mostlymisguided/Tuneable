@@ -13,7 +13,7 @@ import { ArtworkLoader } from '@/src/components/ArtworkCube';
 import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import { locationAPI } from '@/src/api/locations';
 import { ListenStatePanel } from '@/src/components/ListenStatePanel';
-import { listenStateLabel, type ListenState } from '@/src/lib/listenState';
+import { listenStateLabel, listenStateTriggerLabel, type ListenState } from '@/src/lib/listenState';
 import { mediaAPI } from '@/src/api/media';
 import { ChartTrackRow } from '@/src/components/ChartTrackRow';
 import { Screen } from '@/src/components/Screen';
@@ -345,7 +345,7 @@ export default function PlaceProfileScreen() {
                 (showListenPanel || listenState !== 'all') && styles.timeTriggerActive,
               ]}>
               <Ionicons name="sparkles-outline" size={14} color={colors.accentLight} />
-              <Text style={styles.timeTriggerLabel}>{listenStateLabel(listenState)}</Text>
+              <Text style={styles.timeTriggerLabel}>{listenStateTriggerLabel(listenState)}</Text>
             </Pressable>
           ) : null}
           <Pressable
@@ -527,6 +527,7 @@ export default function PlaceProfileScreen() {
         subtitle={tipTarget ? getCreatorDisplay(tipTarget) : undefined}
         balancePence={user?.balance ?? 0}
         tipMedia={tipTarget}
+        projectionPeriod={period}
         onClose={() => setTipTarget(null)}
         onConfirm={onConfirmTip}
       />
