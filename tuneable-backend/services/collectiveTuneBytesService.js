@@ -1,15 +1,17 @@
 /**
  * TuneBytes shown for a collective on the places chart, and the media that adds up to it.
  *
- * Founder tips count (including tips on other people's tunes). TuneBytes on media
- * where this collective is credited count too, without counting the same bid twice.
+ * Founder tips count from the collective's founded date (or every founder tip when
+ * that date was never set). Admin and member tips count from the day they joined.
+ * The Tuneable account is left out. TuneBytes on media where this collective is
+ * credited count too, without counting the same bid twice.
  */
 
 const mongoose = require('mongoose');
 const Media = require('../models/Media');
 const Bid = require('../models/Bid');
 const TuneBytesTransaction = require('../models/TuneBytesTransaction');
-const { founderTipWindows, founderTuneByteAwards, attributeCollectiveTuneBytes } = require('../utils/collectiveFounderTips');
+const { founderTipWindows, founderTuneByteAwards, attributeCollectiveTuneBytes, excludedCollectiveTipUserIds } = require('../utils/collectiveFounderTips');
 const { toClientMedia } = require('../utils/mediaPlayability');
 const { loadBidsByMediaId } = require('./relatedMediaService');
 const { sumConfirmedTuneBytesByMediaId, tuneBytesFor } = require('../utils/mediaTuneBytes');
@@ -17,10 +19,12 @@ const { sumConfirmedTuneBytesByMediaId, tuneBytesFor } = require('../utils/media
 const CHART_FIELDS = 'title artist featuring creatorNames coverArt sources globalMediaAggregate tags uuid slug contentType contentForm duration waveformPeaks bpm releaseDate releaseYear primaryLocation rightsStatus rightsCleared';
 
 async function loadTuneByteInputs(collectives) {
+  const excludeUserIds = await excludedCollectiveTipUserIds();
+  const excluded = new Set(excludeUserIds);
   const windowsByCollective = new Map();
   const userIds = new Set();
   for (const collective of collectives) {
-    const windows = founderTipWindows(collective);
+    const windows = founderTipWindows(collective, { excludeUserIds });
     windowsByCollective.set(String(collective._id), windows);
     for (const window of windows) userIds.add(window.userId);
   }
@@ -72,11 +76,12 @@ async function loadTuneByteInputs(collectives) {
     ownersByMedia.set(String(item._id), owners);
   }
 
-  const mediaTransactions = mediaIds.length
+  const mediaTransactions = (mediaIds.length
     ? await TuneBytesTransaction.find({ mediaId: { $in: mediaIds } })
-      .select('bidId mediaId tuneBytesEarned')
+      .select('bidId mediaId userId tuneBytesEarned')
       .lean()
-    : [];
+    : []
+  ).filter((row) => !excluded.has(refId(row.userId)));
 
   return { windowsByCollective, tips, mediaTransactions, ownersByMedia };
 }

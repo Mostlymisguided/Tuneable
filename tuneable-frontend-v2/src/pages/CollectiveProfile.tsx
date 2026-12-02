@@ -47,6 +47,7 @@ interface Collective {
     twitter?: string;
     tiktok?: string;
   };
+  foundedAt?: string;
   foundedYear?: number;
   genres?: string[];
   stats?: {
@@ -70,6 +71,28 @@ interface Collective {
     leftAt?: string;
     verified?: boolean;
   }>;
+}
+
+function foundedDateInput(value?: string) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toISOString().slice(0, 10);
+}
+
+function formatFounded(collective: { foundedAt?: string; foundedYear?: number }) {
+  if (collective.foundedAt) {
+    const date = new Date(collective.foundedAt);
+    if (!Number.isNaN(date.getTime())) {
+      return new Intl.DateTimeFormat(undefined, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(date);
+    }
+  }
+  return collective.foundedYear ? String(collective.foundedYear) : '';
 }
 
 function collectiveRankingPence(stats?: Collective['stats']) {
@@ -100,6 +123,7 @@ function collectiveToEditForm(collectiveData: Collective) {
     description: collectiveData.description || '',
     email: collectiveData.email || '',
     website: collectiveData.website || '',
+    foundedAt: foundedDateInput(collectiveData.foundedAt),
     foundedYear: collectiveData.foundedYear != null ? String(collectiveData.foundedYear) : '',
     type: (types.length > 0 ? types : ['collective']) as CollectiveType[],
     genres: collectiveData.genres || [],
@@ -169,6 +193,7 @@ const CollectiveProfile: React.FC = () => {
     description: '',
     email: '',
     website: '',
+    foundedAt: '',
     foundedYear: '',
     type: ['collective'] as CollectiveType[],
     genres: [] as string[],
@@ -476,6 +501,7 @@ useEffect(() => {
         description: editForm.description.trim(),
         email: editForm.email,
         website: editForm.website || undefined,
+        foundedAt: editForm.foundedAt || null,
         foundedYear: editForm.foundedYear ? parseInt(editForm.foundedYear) : undefined,
         type: editForm.type,
         genres,
@@ -849,10 +875,10 @@ useEffect(() => {
                   {isVenueCollective(collective.type) ? 'Venue Information' : 'Collective Information'}
                 </h3>
                 <div className="space-y-3">
-                  {collective.foundedYear && (
+                  {(collective.foundedAt || collective.foundedYear) && (
                     <div className="flex items-center space-x-2 text-gray-300">
                       <Calendar className="w-4 h-4" />
-                      <span>Founded {collective.foundedYear}</span>
+                      <span>Founded {formatFounded(collective)}</span>
                     </div>
                   )}
                   
@@ -1120,6 +1146,18 @@ useEffect(() => {
                       <p className="text-xs text-red-400 mt-2">Please select at least one type</p>
                     )}
                   </div>
+                <div>
+                  <label className="block text-white font-medium mb-2">Founded</label>
+                  <input
+                    type="date"
+                    value={editForm.foundedAt}
+                    onChange={(e) => setEditForm({ ...editForm, foundedAt: e.target.value })}
+                    className="input"
+                  />
+                  <p className="text-xs text-gray-400 mt-1">
+                    Founder tips count from this day. Leave it blank if the place was founded before Tuneable — every founder tip counts.
+                  </p>
+                </div>
                 <div>
                   <label className="block text-white font-medium mb-2">Founded Year</label>
                   <input

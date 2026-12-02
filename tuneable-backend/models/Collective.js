@@ -47,6 +47,10 @@ const collectiveSchema = new mongoose.Schema({
   },
   
   // Collective Details
+  // When the collective was founded in the world, not when its Tuneable record
+  // was created. Founder tips count from this instant. Unset means the place
+  // predates Tuneable, so every founder tip counts.
+  foundedAt: { type: Date },
   foundedYear: { type: Number },
   genres: [String], // ['electronic', 'hip-hop', 'rock', etc.]
   subCollectives: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Collective' }],
@@ -65,7 +69,7 @@ const collectiveSchema = new mongoose.Schema({
     instrument: { type: String }, // Optional: "guitar", "vocals", "producer", etc.
     joinedAt: { type: Date, default: Date.now },
     leftAt: { type: Date }, // For former members
-    // When this person became a founder. Ranking uses this with founderTipScope.
+    // When this person became a founder. Tip ranking uses foundedAt, not this.
     founderSince: { type: Date },
     founderTipScope: { type: String, enum: ['all', 'since'] },
     verified: { type: Boolean, default: false },
@@ -91,9 +95,10 @@ const collectiveSchema = new mongoose.Schema({
     // Bid Metrics (from bidMetricsSchema)
     // NOTE: All amounts stored in PENCE (integer), not pounds
     globalCollectiveAggregate: { type: Number, default: 0 }, // Tips received on the collective's media (pence)
-    founderTipAggregate: { type: Number, default: 0 }, // Active tips by founders that count toward ranking (pence)
-    rankingAggregate: { type: Number, default: 0 }, // Media tips plus founder tips. Lists rank by this (pence)
-    founderTipsCalculatedAt: { type: Date }, // Set when founder tips were last summed. Missing means not calculated yet.
+    founderTipAggregate: { type: Number, default: 0 }, // Active tips by founders, admins, and members that count (pence)
+    rankingAggregate: { type: Number, default: 0 }, // Media tips plus those member tips. Lists rank by this (pence)
+    founderTipsCalculatedAt: { type: Date }, // Set when member tips were last summed. Missing means not calculated yet.
+    memberTipRuleVersion: { type: Number, default: 0 }, // Bump when the tip window rules change so stored totals rebuild.
     globalCollectiveBidAvg: { type: Number, default: 0 }, // GlobalBidAvg for collective's media (in pence)
     globalCollectiveBidTop: { type: Number, default: 0 }, // GlobalBidTop for collective's media (in pence)
     globalCollectiveBidCount: { type: Number, default: 0 }, // Count of all bids on collective's media

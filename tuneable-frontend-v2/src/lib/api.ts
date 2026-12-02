@@ -3006,6 +3006,7 @@ export const collectiveAPI = {
     email: string;
     website?: string;
     genres?: string[];
+    foundedAt?: string | null;
     foundedYear?: number;
     type?: ('band' | 'collective' | 'production_company' | 'promoter' | 'radio' | 'studio' | 'record_store' | 'venue' | 'bar' | 'club' | 'cafe' | 'restaurant' | 'hostel' | 'festival' | 'other') | ('band' | 'collective' | 'production_company' | 'promoter' | 'radio' | 'studio' | 'record_store' | 'venue' | 'bar' | 'club' | 'cafe' | 'restaurant' | 'hostel' | 'festival' | 'other')[];
     venueKind?: string; // deprecated
@@ -3028,6 +3029,7 @@ export const collectiveAPI = {
     email?: string;
     website?: string;
     genres?: string[];
+    foundedAt?: string | null;
     foundedYear?: number;
     type?: ('band' | 'collective' | 'production_company' | 'promoter' | 'radio' | 'studio' | 'record_store' | 'venue' | 'bar' | 'club' | 'cafe' | 'restaurant' | 'hostel' | 'festival' | 'other') | ('band' | 'collective' | 'production_company' | 'promoter' | 'radio' | 'studio' | 'record_store' | 'venue' | 'bar' | 'club' | 'cafe' | 'restaurant' | 'hostel' | 'festival' | 'other')[];
     venueKind?: string; // deprecated

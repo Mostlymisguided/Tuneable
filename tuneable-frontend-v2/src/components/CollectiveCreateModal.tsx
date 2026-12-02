@@ -41,6 +41,7 @@ const CollectiveCreateModal: React.FC<CollectiveCreateModalProps> = ({
     website: '',
     type: initialType,
     genres: [] as string[],
+    foundedAt: '',
     foundedYear: ''
   });
 
@@ -54,6 +55,7 @@ const CollectiveCreateModal: React.FC<CollectiveCreateModalProps> = ({
         website: '',
         type: initialType,
         genres: [],
+        foundedAt: '',
         foundedYear: ''
       });
       setGenresInput('');
@@ -139,6 +141,7 @@ const CollectiveCreateModal: React.FC<CollectiveCreateModalProps> = ({
       if (genresToUse.length > 0) {
         genresToUse.forEach(genre => createData.append('genres', genre));
       }
+      if (formData.foundedAt) createData.append('foundedAt', formData.foundedAt);
       if (formData.foundedYear) createData.append('foundedYear', formData.foundedYear);
       if (profilePicture) createData.append('profilePicture', profilePicture);
       
@@ -288,6 +291,19 @@ const CollectiveCreateModal: React.FC<CollectiveCreateModalProps> = ({
             />
           </div>
           
+          <div>
+            <label className="block text-white font-medium mb-2">Founded</label>
+            <input
+              type="date"
+              value={formData.foundedAt}
+              onChange={(e) => setFormData(prev => ({ ...prev, foundedAt: e.target.value }))}
+              className="w-full px-4 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-purple-500"
+            />
+            <p className="text-xs text-gray-400 mt-1">
+              Founder tips count from this day. Leave it blank if the place was founded before Tuneable — every founder tip counts.
+            </p>
+          </div>
+
           <div>
             <label className="block text-white font-medium mb-2">Founded Year</label>
             <input

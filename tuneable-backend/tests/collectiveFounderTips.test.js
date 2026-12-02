@@ -6,6 +6,7 @@ const {
   sumFounderTipsForCollectives,
   collectiveRankingAggregate,
   freezeFounderTipScope,
+  parseFoundedAt,
 } = require('../utils/collectiveFounderTips');
 
 const founderId = '64b000000000000000000001';
@@ -76,17 +77,38 @@ describe('collective founder tips', () => {
     expect(byMedia.has('m9')).toBe(false);
   });
 
-  it('does not import history for a founder recorded long after the collective was created', () => {
+  it('counts founder tips from the founded date, including tips from before they were made founder', () => {
+    const windows = founderTipWindows({
+      ...collective([{
+        userId: founderId,
+        role: 'founder',
+        founderTipScope: 'since',
+        founderSince: new Date('2024-09-01T00:00:00.000Z'),
+        joinedAt: new Date('2024-09-01T00:00:00.000Z'),
+      }]),
+      foundedAt: new Date('2024-06-01T00:00:00.000Z'),
+    });
+    const total = founderTipTotal(windows, [
+      { userId: founderId, amount: 40, createdAt: new Date('2024-02-01T00:00:00.000Z'), status: 'active' },
+      { userId: founderId, amount: 15, createdAt: new Date('2024-06-01T00:00:00.000Z'), status: 'active' },
+      { userId: founderId, amount: 8, createdAt: new Date('2024-08-01T00:00:00.000Z'), status: 'active' },
+    ]);
+    expect(total).toBe(23);
+  });
+
+  it('counts every founder tip when the collective has no founded date', () => {
     const windows = founderTipWindows(collective([{
       userId: founderId,
       role: 'founder',
+      founderTipScope: 'since',
+      founderSince: new Date('2024-09-01T00:00:00.000Z'),
       joinedAt: new Date('2024-09-01T00:00:00.000Z'),
     }]));
     const total = founderTipTotal(windows, [
       { userId: founderId, amount: 40, createdAt: new Date('2024-02-01T00:00:00.000Z'), status: 'active' },
       { userId: founderId, amount: 15, createdAt: new Date('2024-10-01T00:00:00.000Z'), status: 'active' },
     ]);
-    expect(total).toBe(15);
+    expect(total).toBe(55);
   });
 
   it('counts every tip when a founder is invited as a founder', () => {
@@ -103,33 +125,67 @@ describe('collective founder tips', () => {
     expect(total).toBe(80);
   });
 
-  it('starts a promoted founder at the promotion, and ignores admins and members', () => {
-    const windows = founderTipWindows(collective([
-      {
-        userId: founderId,
-        role: 'founder',
-        founderTipScope: 'since',
-        founderSince: new Date('2024-05-01T00:00:00.000Z'),
-      },
-      {
-        userId: otherId,
-        role: 'admin',
-        joinedAt: createdAt,
-      },
-      {
-        userId: '64b000000000000000000003',
-        role: 'member',
-        joinedAt: createdAt,
-      },
-    ]));
+  it('counts admins and members from when they joined, and still counts a founder from the founded date', () => {
+    const memberId = '64b000000000000000000003';
+    const windows = founderTipWindows({
+      ...collective([
+        {
+          userId: founderId,
+          role: 'founder',
+          founderTipScope: 'since',
+          founderSince: new Date('2024-05-01T00:00:00.000Z'),
+          joinedAt: new Date('2024-05-01T00:00:00.000Z'),
+        },
+        {
+          userId: otherId,
+          role: 'admin',
+          joinedAt: new Date('2024-06-01T00:00:00.000Z'),
+        },
+        {
+          userId: memberId,
+          role: 'member',
+          joinedAt: new Date('2024-03-01T00:00:00.000Z'),
+        },
+      ]),
+      foundedAt: new Date('2024-01-01T00:00:00.000Z'),
+    });
 
     const total = founderTipTotal(windows, [
       { userId: founderId, amount: 40, createdAt: new Date('2024-04-01T00:00:00.000Z'), status: 'active' },
       { userId: founderId, amount: 60, createdAt: new Date('2024-05-01T00:00:00.000Z'), status: 'active' },
-      { userId: otherId, amount: 500, createdAt: new Date('2024-06-01T00:00:00.000Z'), status: 'active' },
-      { userId: '64b000000000000000000003', amount: 500, createdAt: new Date('2024-06-01T00:00:00.000Z'), status: 'active' },
+      { userId: otherId, amount: 9, createdAt: new Date('2024-05-15T00:00:00.000Z'), status: 'active' },
+      { userId: otherId, amount: 11, createdAt: new Date('2024-06-01T00:00:00.000Z'), status: 'active' },
+      { userId: memberId, amount: 4, createdAt: new Date('2024-02-01T00:00:00.000Z'), status: 'active' },
+      { userId: memberId, amount: 6, createdAt: new Date('2024-03-01T00:00:00.000Z'), status: 'active' },
     ]);
-    expect(total).toBe(60);
+    expect(total).toBe(117);
+  });
+
+  it('stops counting an admin\'s tips after they leave', () => {
+    const windows = founderTipWindows(collective([{
+      userId: otherId,
+      role: 'admin',
+      joinedAt: new Date('2024-03-01T00:00:00.000Z'),
+      leftAt: new Date('2024-07-01T00:00:00.000Z'),
+    }]));
+    const total = founderTipTotal(windows, [
+      { userId: otherId, amount: 5, createdAt: new Date('2024-02-01T00:00:00.000Z'), status: 'active' },
+      { userId: otherId, amount: 8, createdAt: new Date('2024-04-01T00:00:00.000Z'), status: 'active' },
+      { userId: otherId, amount: 13, createdAt: new Date('2024-08-01T00:00:00.000Z'), status: 'active' },
+    ]);
+    expect(total).toBe(8);
+  });
+
+  it('leaves the Tuneable account out of a collective total', () => {
+    const windows = founderTipWindows(collective([
+      { userId: founderId, role: 'founder', joinedAt: createdAt },
+      { userId: otherId, role: 'admin', joinedAt: createdAt },
+    ]), { excludeUserIds: [founderId] });
+    const total = founderTipTotal(windows, [
+      { userId: founderId, amount: 500, createdAt: new Date('2024-06-01T00:00:00.000Z'), status: 'active' },
+      { userId: otherId, amount: 12, createdAt: new Date('2024-06-01T00:00:00.000Z'), status: 'active' },
+    ]);
+    expect(total).toBe(12);
   });
 
   it('keeps a former founder\'s tips from before they left', () => {
@@ -176,6 +232,14 @@ describe('collective founder tips', () => {
       { userId: founderId, amount: 20, createdAt: new Date('2023-01-01T00:00:00.000Z'), status: 'active' },
     ]);
     expect(total).toBe(20);
+  });
+
+  it('stores a founded date and treats a blank value as no date', () => {
+    const parsed = parseFoundedAt('2014-05-01');
+    expect(parsed.ok).toBe(true);
+    expect(parsed.date.toISOString()).toBe('2014-05-01T00:00:00.000Z');
+    expect(parseFoundedAt('').date).toBeNull();
+    expect(parseFoundedAt('not-a-date').ok).toBe(false);
   });
 
   it('adds founder tips on top of tips the collective\'s media already received', () => {

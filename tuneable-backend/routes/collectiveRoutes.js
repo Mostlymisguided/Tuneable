@@ -12,6 +12,7 @@ const { createLabelProfilePictureUpload, processAndUploadLabelImage, getPublicUr
 const { createNotification } = require('../services/notificationService');
 const { isBlockedBetween } = require('../utils/userBlocks');
 const { tuneBytesTotalsForCollectives, tuneBytesChartForCollective } = require('../services/collectiveTuneBytesService');
+const { parseFoundedAt } = require('../utils/collectiveFounderTips');
 const { stampViewerTipped } = require('../utils/viewerTipped');
 const {
   normalizeCollectiveType,
@@ -110,7 +111,7 @@ router.get('/', async (req, res) => {
 
     if (sortBy === 'tuneBytes') {
       const matched = await Collective.find(query)
-        .select(`${COLLECTIVE_LIST_FIELDS} members createdAt`)
+        .select(`${COLLECTIVE_LIST_FIELDS} members createdAt foundedAt`)
         .lean();
       const totals = await tuneBytesTotalsForCollectives(matched);
       const direction = sortOrder === 'asc' ? 1 : -1;
@@ -811,7 +812,7 @@ router.get('/:slug/media', async (req, res) => {
 // Create collective (with optional profile picture upload)
 router.post('/', authMiddleware, uploadCollectivePicture, async (req, res) => {
   try {
-    const { name, description, email, website, genres, foundedYear, type, venueKind, location } = req.body;
+    const { name, description, email, website, genres, foundedYear, foundedAt, type, venueKind, location } = req.body;
 
     // Validate required fields
     if (!name || !email) {
@@ -850,6 +851,11 @@ router.post('/', authMiddleware, uploadCollectivePicture, async (req, res) => {
       console.log(`📸 Saving collective profile picture: ${profilePictureUrl} for collective ${name}`);
     }
 
+    const parsedFoundedAt = parseFoundedAt(foundedAt);
+    if (!parsedFoundedAt.ok) {
+      return res.status(400).json({ error: parsedFoundedAt.error });
+    }
+
     const collective = new Collective({
       name,
       slug, // Explicitly set slug
@@ -857,7 +863,8 @@ router.post('/', authMiddleware, uploadCollectivePicture, async (req, res) => {
       email,
       website,
       genres: genres || [],
-      foundedYear,
+      foundedAt: parsedFoundedAt.date || undefined,
+      foundedYear: parsedFoundedAt.date ? parsedFoundedAt.date.getUTCFullYear() : foundedYear,
       type: collectiveType,
       venueKind: collectiveType === 'venue' ? resolvedVenueKind(venueKind) : undefined,
       profilePicture: profilePictureUrl,
@@ -903,6 +910,17 @@ router.put('/:id', authMiddleware, async (req, res) => {
     delete updates.members;
     delete updates.uuid;
     delete updates.stats;
+
+    if (Object.prototype.hasOwnProperty.call(updates, 'foundedAt')) {
+      const parsedFoundedAt = parseFoundedAt(updates.foundedAt);
+      if (!parsedFoundedAt.ok) {
+        return res.status(400).json({ error: parsedFoundedAt.error });
+      }
+      updates.foundedAt = parsedFoundedAt.date;
+      if (parsedFoundedAt.date) {
+        updates.foundedYear = parsedFoundedAt.date.getUTCFullYear();
+      }
+    }
     
     // Handle location separately to safely merge Mapbox fields
     let locationUpdate = undefined;

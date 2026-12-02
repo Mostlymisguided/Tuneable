@@ -1,15 +1,52 @@
 /**
- * Founder tips that count toward a collective's ranking.
+ * Tips that count toward a collective's ranking.
  *
- * A founder from the start (or invited as a founder) contributes every active
- * tip, including tips placed before the collective existed.
- * Someone promoted to founder later contributes tips from that promotion on.
- * A founder who has left keeps tips from their founder window, and tips after
- * they left do not count.
- * Admin and member tips do not count.
+ * Founders contribute active tips from the collective's founded date. A place
+ * with no founded date was founded before it appeared on Tuneable, so every
+ * founder tip counts, including tips placed before the record was created and
+ * before that person was made a founder.
+ * Admins and members contribute active tips from the day they joined.
+ * Tips after someone leaves do not count.
+ * The Tuneable account is left out of every collective.
  */
 
 const ORIGINAL_FOUNDER_SLACK_MS = 2 * 60 * 1000;
+const TUNEABLE_USERNAME = 'Tuneable';
+const COUNTING_ROLES = new Set(['founder', 'admin', 'member']);
+
+function validDate(value) {
+  if (value == null || value === '') return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * Founded date used as the start of a founder's tip window.
+ * Missing or invalid means the place predates Tuneable, so there is no start.
+ */
+function collectiveFoundedAt(collective) {
+  return validDate(collective && collective.foundedAt);
+}
+
+/**
+ * Accept a founded date from a create or edit payload.
+ * Blank clears it. A date-only value is stored as UTC midnight.
+ */
+function parseFoundedAt(value) {
+  if (value == null || value === '') return { ok: true, date: null };
+  const date = validDate(value);
+  if (!date) return { ok: false, error: 'Founded date is not a valid date' };
+  if (date.getTime() > Date.now() + (36 * 60 * 60 * 1000)) {
+    return { ok: false, error: 'Founded date cannot be in the future' };
+  }
+  return { ok: true, date };
+}
+
+async function excludedCollectiveTipUserIds() {
+  const User = require('../models/User');
+  const user = await User.findOne({ username: TUNEABLE_USERNAME }).select('_id').lean();
+  return user && user._id ? [String(user._id)] : [];
+}
 
 function memberUserId(member) {
   const id = member && member.userId;
@@ -44,24 +81,28 @@ function freezeFounderTipScope(collective, member) {
   return true;
 }
 
-function founderTipWindows(collective) {
+/**
+ * @param {object} collective
+ * @param {{ excludeUserIds?: string[] }} [options]
+ * @returns {{ userId: string, since: Date|null, until: Date|null }[]}
+ * since null means every tip up to until. until null means the window is still open.
+ */
+function founderTipWindows(collective, { excludeUserIds = [] } = {}) {
   const merged = new Map();
+  const excluded = new Set((excludeUserIds || []).map((id) => String(id)));
+  const foundedAt = collectiveFoundedAt(collective);
 
-  for (const member of collective.members || []) {
-    if (!member || member.role !== 'founder') continue;
+  for (const member of (collective && collective.members) || []) {
+    if (!member || !COUNTING_ROLES.has(member.role)) continue;
     const userId = memberUserId(member);
-    if (!userId) continue;
+    if (!userId || excluded.has(userId)) continue;
 
-    const until = member.leftAt ? new Date(member.leftAt) : null;
+    const until = validDate(member.leftAt);
     let since = null;
-
-    if (member.founderTipScope === 'since') {
-      const marker = member.founderSince || member.joinedAt;
-      since = marker ? new Date(marker) : null;
-    } else if (member.founderTipScope === 'all') {
-      since = null;
-    } else if (!isOriginalFounderMarker(member.founderSince || member.joinedAt, collective.createdAt)) {
-      since = new Date(member.founderSince || member.joinedAt);
+    if (member.role === 'founder') {
+      since = foundedAt;
+    } else {
+      since = validDate(member.joinedAt) || foundedAt;
     }
 
     const previous = merged.get(userId);
@@ -169,6 +210,10 @@ function collectiveRankingAggregate(mediaAggregatePence, founderTipAggregatePenc
 
 module.exports = {
   ORIGINAL_FOUNDER_SLACK_MS,
+  TUNEABLE_USERNAME,
+  collectiveFoundedAt,
+  parseFoundedAt,
+  excludedCollectiveTipUserIds,
   freezeFounderTipScope,
   founderTipWindows,
   founderTipTotal,

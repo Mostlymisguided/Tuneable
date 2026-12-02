@@ -4,9 +4,11 @@ const {
   founderTipTotal,
   collectiveRankingAggregate,
   freezeFounderTipScope,
+  excludedCollectiveTipUserIds,
 } = require('../utils/collectiveFounderTips');
 
 let backfillPromise = null;
+const MEMBER_TIP_RULE_VERSION = 2;
 
 function toObjectId(id) {
   if (!mongoose.Types.ObjectId.isValid(id)) return null;
@@ -24,11 +26,12 @@ async function loadActiveTips(userIds) {
 }
 
 async function computeFounderTipTotals(collectives) {
+  const excludeUserIds = await excludedCollectiveTipUserIds();
   const windowsByCollective = new Map();
   const userIds = new Set();
 
   for (const collective of collectives) {
-    const windows = founderTipWindows(collective);
+    const windows = founderTipWindows(collective, { excludeUserIds });
     windowsByCollective.set(String(collective._id), windows);
     for (const window of windows) userIds.add(window.userId);
   }
@@ -68,6 +71,7 @@ async function persistFounderTipAggregates(collectives) {
               founderTipAggregate
             ),
             'stats.founderTipsCalculatedAt': new Date(),
+            'stats.memberTipRuleVersion': MEMBER_TIP_RULE_VERSION,
           },
         },
       },
@@ -109,7 +113,7 @@ async function refreshCollectiveFounderRanking(collectiveId) {
   const collective = await Collective.findOne({
     _id: collectiveId,
     isActive: { $ne: false },
-  }).select('_id createdAt members stats.globalCollectiveAggregate');
+  }).select('_id createdAt foundedAt members stats.globalCollectiveAggregate');
 
   if (!collective) return;
   await persistFounderTipAggregates([collective]);
@@ -121,8 +125,8 @@ async function refreshFounderRankingsForUser(userId) {
   const Collective = require('../models/Collective');
   const collectives = await Collective.find({
     isActive: { $ne: false },
-    members: { $elemMatch: { userId, role: 'founder' } },
-  }).select('_id createdAt members stats.globalCollectiveAggregate');
+    'members.userId': userId,
+  }).select('_id createdAt foundedAt members stats.globalCollectiveAggregate');
 
   if (!collectives.length) return;
   await persistFounderTipAggregates(collectives);
@@ -132,7 +136,7 @@ async function refreshFounderRankingsForUser(userId) {
 async function refreshAllCollectiveFounderRankings() {
   const Collective = require('../models/Collective');
   const collectives = await Collective.find({ isActive: { $ne: false } })
-    .select('_id createdAt members stats.globalCollectiveAggregate');
+    .select('_id createdAt foundedAt members stats.globalCollectiveAggregate');
   await persistFounderTipAggregates(collectives);
   await recomputeCollectiveGlobalRanks();
 }
@@ -141,7 +145,10 @@ async function ensureCollectiveFounderRankings() {
   const Collective = require('../models/Collective');
   const missing = await Collective.exists({
     isActive: { $ne: false },
-    'stats.founderTipsCalculatedAt': { $exists: false },
+    $or: [
+      { 'stats.founderTipsCalculatedAt': { $exists: false } },
+      { 'stats.memberTipRuleVersion': { $ne: MEMBER_TIP_RULE_VERSION } },
+    ],
   });
   if (!missing) return;
   if (!backfillPromise) {
