@@ -6,6 +6,8 @@ const {
   FOUNDING_CREATOR_CAP,
   FOUNDING_UPLOAD_QUOTA_MB,
   FOUNDING_UPLOAD_QUOTA_BYTES,
+  CREATOR_UPLOAD_QUOTA_MB,
+  CREATOR_UPLOAD_QUOTA_BYTES,
   bytesToMb,
   isFoundingCreator,
   isFoundingSeatEligible,
@@ -54,12 +56,13 @@ describe('isFoundingCreator / quota', () => {
     expect(isFoundingCreator(null)).toBe(false);
   });
 
-  it('gives founding users their allowance and others unlimited', () => {
+  it('gives founding users their allowance and others the creator hosting grant', () => {
+    expect(CREATOR_UPLOAD_QUOTA_MB).toBe(77);
     expect(getUploadQuotaBytes({ isFoundingCreator: true })).toBe(FOUNDING_UPLOAD_QUOTA_BYTES);
     expect(getUploadQuotaBytes({
       isFoundingCreator: true,
       foundingUploadQuotaBytes: 1000,
     })).toBe(1000);
-    expect(getUploadQuotaBytes({ isFoundingCreator: false })).toBeNull();
+    expect(getUploadQuotaBytes({ isFoundingCreator: false })).toBe(CREATOR_UPLOAD_QUOTA_BYTES);
   });
 });

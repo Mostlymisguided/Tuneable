@@ -1,12 +1,16 @@
 /**
  * Shared rules for counting a listening session as a play.
- * Bias toward under-counting: 30s of credible listen time, or 50% of duration.
+ * Music: 30s of credible listen time, or 50% of duration (OR).
+ * Longform (podcasts): need the greater of 120s or 10% of duration,
+ * capped at full duration for short episodes.
  * A client "completed" flag or a seek forward does not qualify on its own.
  * Each playback is its own session, so a replay can count again.
  */
 
 const QUALIFIED_LISTEN_SECONDS = 30;
 const QUALIFIED_RATIO = 0.5;
+const PODCAST_QUALIFIED_LISTEN_SECONDS = 120;
+const PODCAST_QUALIFIED_RATIO = 0.1;
 const COMPLETED_RATIO = 0.9;
 const HEARTBEAT_SLACK_SECONDS = 2;
 const FIRST_SAMPLE_MAX_SECONDS = 5;
@@ -54,9 +58,28 @@ function isCompletedPlay({ positionSeconds, durationSeconds, completed = false }
   return toNonNegativeNumber(positionSeconds) / duration >= COMPLETED_RATIO;
 }
 
-function isQualifiedPlay({ positionSeconds, durationSeconds }) {
+/**
+ * Seconds of credible listen needed for a longform (podcast) play.
+ * max(120s, 10% of duration), but never more than the episode length.
+ */
+function longformQualifiedThresholdSeconds(durationSeconds) {
+  const duration = toNonNegativeNumber(durationSeconds);
+  if (duration <= 0) return PODCAST_QUALIFIED_LISTEN_SECONDS;
+  const target = Math.max(
+    PODCAST_QUALIFIED_LISTEN_SECONDS,
+    duration * PODCAST_QUALIFIED_RATIO
+  );
+  return Math.min(duration, target);
+}
+
+function isQualifiedPlay({ positionSeconds, durationSeconds, longform = false }) {
   const listened = toNonNegativeNumber(positionSeconds);
   const duration = toNonNegativeNumber(durationSeconds);
+
+  if (longform) {
+    return listened >= longformQualifiedThresholdSeconds(duration);
+  }
+
   if (listened >= QUALIFIED_LISTEN_SECONDS) return true;
   if (duration > 0 && listened / duration >= QUALIFIED_RATIO) return true;
   return false;
@@ -88,6 +111,8 @@ function shouldCountAsPlay({ alreadyCounted, qualified }) {
 module.exports = {
   QUALIFIED_LISTEN_SECONDS,
   QUALIFIED_RATIO,
+  PODCAST_QUALIFIED_LISTEN_SECONDS,
+  PODCAST_QUALIFIED_RATIO,
   COMPLETED_RATIO,
   HEARTBEAT_SLACK_SECONDS,
   FIRST_SAMPLE_MAX_SECONDS,
@@ -99,6 +124,7 @@ module.exports = {
   normalizeClient,
   computeCompletionPercent,
   isCompletedPlay,
+  longformQualifiedThresholdSeconds,
   isQualifiedPlay,
   credibleListenDelta,
   shouldCountAsPlay,

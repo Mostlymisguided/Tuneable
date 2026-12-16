@@ -8,7 +8,7 @@ First **1,111** creators who complete a **verified original upload** claim a fou
 - Upload allowance (default **2048 MB**, env `FOUNDING_UPLOAD_QUOTA_MB`)
 - Exclusive **3%** artist-invite commission for 12 months (from Tuneable’s platform share)
 
-Ordinary invites still work for growth; only founding inviters earn commission.
+Non-founding uploaders get the default creator hosting grant (**77 MB**, env `CREATOR_UPLOAD_QUOTA_MB`). Ordinary invites still work for growth; only founding inviters earn commission.
 
 ## Tunables (backend env)
 
@@ -16,6 +16,7 @@ Ordinary invites still work for growth; only founding inviters earn commission.
 |----------|---------|---------|
 | `FOUNDING_CREATOR_CAP` | `1111` | Max founding seats |
 | `FOUNDING_UPLOAD_QUOTA_MB` | `2048` | Per-founding-creator original-upload allowance |
+| `CREATOR_UPLOAD_QUOTA_MB` | `77` | Default original-upload allowance for non-founding creators |
 
 ## Seat assignment
 

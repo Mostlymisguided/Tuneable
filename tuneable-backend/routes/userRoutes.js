@@ -229,6 +229,7 @@ const {
   trackListeningSession,
 } = require('../services/listeningHistoryService');
 const { getSupportPerPlayReport } = require('../services/supportPerPlay');
+const { getSolvencyReport, evaluatePlayAccess } = require('../services/solvencyService');
 const authMiddleware = require('../middleware/authMiddleware');
 const optionalAuthMiddleware = require('../middleware/optionalAuthMiddleware');
 const adminMiddleware = require('../middleware/adminMiddleware');
@@ -2144,7 +2145,10 @@ router.post('/me/listening-history/track', authMiddleware, async (req, res) => {
     res.json({ success: true, history, playCounted });
   } catch (error) {
     if (error instanceof ListeningHistoryError) {
-      return res.status(error.status).json({ error: error.message });
+      const body = { error: error.message };
+      if (error.code) body.code = error.code;
+      if (error.solvency) body.solvency = error.solvency;
+      return res.status(error.status).json(body);
     }
     console.error('Error tracking listening history:', error);
     res.status(500).json({ error: 'Error tracking listening history', details: error.message });
@@ -2154,11 +2158,34 @@ router.post('/me/listening-history/track', authMiddleware, async (req, res) => {
 // Active tips divided by qualified plays, next to the platform average.
 router.get('/me/support-per-play', authMiddleware, async (req, res) => {
   try {
-    const report = await getSupportPerPlayReport(req.user._id);
-    res.json(report);
+    const [report, solvency] = await Promise.all([
+      getSupportPerPlayReport(req.user._id),
+      getSolvencyReport(req.user._id),
+    ]);
+    res.json({ ...report, solvency });
   } catch (error) {
     console.error('Error fetching support per play:', error);
     res.status(500).json({ error: 'Error fetching support per play' });
+  }
+});
+
+// Platform solvency + optional play-access decision for a media id.
+router.get('/me/solvency', authMiddleware, async (req, res) => {
+  try {
+    const mediaId = req.query.mediaId || req.query.media || null;
+    if (!mediaId) {
+      const report = await getSolvencyReport(req.user._id);
+      return res.json(report);
+    }
+    const media = await resolveMediaByIdentifier(mediaId);
+    if (!media) {
+      return res.status(404).json({ error: 'Media not found' });
+    }
+    const report = await evaluatePlayAccess(req.user._id, media);
+    res.json(report);
+  } catch (error) {
+    console.error('Error fetching solvency:', error);
+    res.status(500).json({ error: 'Error fetching solvency' });
   }
 });
 

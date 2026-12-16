@@ -12,6 +12,8 @@ const {
   toNonNegativeNumber,
 } = require('../utils/playQualification');
 const { resolveCreatorDisplay } = require('../utils/creatorHelpers');
+const { isPodcastMedia } = require('../utils/solvencyPolicy');
+const { evaluatePlayAccess } = require('./solvencyService');
 
 class ListeningHistoryError extends Error {
   constructor(status, message) {
@@ -122,6 +124,26 @@ async function trackListeningSession({
     throw new ListeningHistoryError(404, 'Media not found');
   }
 
+  const existing = await ListeningHistory.findOne({ userId, sessionId });
+  // New sessions must clear solvency (OR gate). In-flight sessions keep updating
+  // so a mid-track lock does not corrupt an already-started listen.
+  if (!existing) {
+    const access = await evaluatePlayAccess(userId, media);
+    if (!access.decision.allowed) {
+      const tipUser = access.decision.tipToUnlockUserPence;
+      const tipMedia = access.decision.tipToUnlockMediaPence;
+      const err = new ListeningHistoryError(
+        402,
+        'Listening is paused while platform support per play is below the aim. '
+          + `Tip ${tipUser}p to unlock your listens, or ${tipMedia}p on this title `
+          + '(owner or anyone) to unlock free plays for everyone on it.'
+      );
+      err.code = 'SOLVENCY_LOCKED';
+      err.solvency = access;
+      throw err;
+    }
+  }
+
   const now = new Date();
   const numericPosition = toNonNegativeNumber(currentTime);
   const numericDuration = toNonNegativeNumber(duration) || toNonNegativeNumber(media.duration);
@@ -134,7 +156,6 @@ async function trackListeningSession({
   const normalizedSourceType = normalizeSourceType(sourceType);
   const normalizedClient = normalizeClient(client);
 
-  const existing = await ListeningHistory.findOne({ userId, sessionId });
   const listenDelta = credibleListenDelta({
     previousPosition: existing?.lastPositionSeconds || 0,
     nextPosition: numericPosition,
@@ -144,6 +165,7 @@ async function trackListeningSession({
   const qualified = isQualifiedPlay({
     positionSeconds: listenDurationSeconds,
     durationSeconds: numericDuration,
+    longform: isPodcastMedia(media),
   });
 
   const setFields = {
