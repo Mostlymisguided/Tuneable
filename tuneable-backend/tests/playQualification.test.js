@@ -8,6 +8,7 @@ const {
   credibleListenDelta,
   isCompletedPlay,
   isQualifiedPlay,
+  longformQualifiedThresholdSeconds,
   normalizeClient,
   normalizeSourceType,
   shouldCountAsPlay,
@@ -54,6 +55,33 @@ describe('isQualifiedPlay', () => {
     expect(isQualifiedPlay({
       positionSeconds: 162,
       durationSeconds: 180,
+    })).toBe(true);
+  });
+
+  it('uses a higher longform bar than music 30s', () => {
+    expect(isQualifiedPlay({
+      positionSeconds: 30,
+      durationSeconds: 3600,
+      longform: true,
+    })).toBe(false);
+    expect(isQualifiedPlay({
+      positionSeconds: 120,
+      durationSeconds: 3600,
+      longform: true,
+    })).toBe(false);
+    expect(isQualifiedPlay({
+      positionSeconds: 360,
+      durationSeconds: 3600,
+      longform: true,
+    })).toBe(true);
+  });
+
+  it('caps the longform threshold at episode length for short shows', () => {
+    expect(longformQualifiedThresholdSeconds(60)).toBe(60);
+    expect(isQualifiedPlay({
+      positionSeconds: 60,
+      durationSeconds: 60,
+      longform: true,
     })).toBe(true);
   });
 });

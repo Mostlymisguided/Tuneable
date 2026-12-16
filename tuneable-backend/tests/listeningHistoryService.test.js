@@ -28,8 +28,13 @@ jest.mock('../models/ListeningHistory', () => ({
   findOneAndUpdate: jest.fn(),
 }));
 
+jest.mock('../services/solvencyService', () => ({
+  evaluatePlayAccess: jest.fn(),
+}));
+
 const Media = require('../models/Media');
 const ListeningHistory = require('../models/ListeningHistory');
+const { evaluatePlayAccess } = require('../services/solvencyService');
 const {
   ListeningHistoryError,
   trackListeningSession,
@@ -54,6 +59,13 @@ describe('trackListeningSession', () => {
     Media.findByIdentifier.mockResolvedValue(mediaDoc);
     Media.updateOne.mockResolvedValue({ modifiedCount: 1 });
     ListeningHistory.findOne.mockResolvedValue(null);
+    evaluatePlayAccess.mockResolvedValue({
+      decision: {
+        allowed: true,
+        tipToUnlockUserPence: 0,
+        tipToUnlockMediaPence: 0,
+      },
+    });
   });
 
   it('rejects missing mediaId/sessionId', async () => {
@@ -228,5 +240,51 @@ describe('trackListeningSession', () => {
 
     expect(result.playCounted).toBe(false);
     expect(Media.updateOne).not.toHaveBeenCalled();
+  });
+
+  it('rejects a new session when solvency locks both sides', async () => {
+    evaluatePlayAccess.mockResolvedValue({
+      decision: {
+        allowed: false,
+        tipToUnlockUserPence: 40,
+        tipToUnlockMediaPence: 12,
+      },
+    });
+
+    await expect(trackListeningSession({
+      userId,
+      mediaId: mediaId.toString(),
+      sessionId: 'new-session',
+      currentTime: 5,
+      duration: 200,
+    })).rejects.toMatchObject({
+      status: 402,
+      code: 'SOLVENCY_LOCKED',
+    });
+    expect(ListeningHistory.findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it('does not re-check solvency on an in-flight session', async () => {
+    ListeningHistory.findOne.mockResolvedValue(historyDoc({
+      listenDurationSeconds: 8,
+      lastPositionSeconds: 8,
+    }));
+    ListeningHistory.findOneAndUpdate.mockResolvedValue(historyDoc({
+      listenDurationSeconds: 10,
+    }));
+    evaluatePlayAccess.mockResolvedValue({
+      decision: { allowed: false, tipToUnlockUserPence: 9, tipToUnlockMediaPence: 9 },
+    });
+
+    const result = await trackListeningSession({
+      userId,
+      mediaId: mediaId.toString(),
+      sessionId: 'session-1',
+      currentTime: 10,
+      duration: 200,
+    });
+
+    expect(result.playCounted).toBe(false);
+    expect(evaluatePlayAccess).not.toHaveBeenCalled();
   });
 });

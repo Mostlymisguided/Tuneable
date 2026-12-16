@@ -9,6 +9,7 @@
  * Tunables via env (defaults in parentheses):
  *   FOUNDING_CREATOR_CAP (1111)
  *   FOUNDING_UPLOAD_QUOTA_MB (2048)
+ *   CREATOR_UPLOAD_QUOTA_MB (77) — default hosting grant for non-founding uploaders
  */
 
 const FOUNDING_CREATOR_CAP = Math.max(
@@ -21,7 +22,13 @@ const FOUNDING_UPLOAD_QUOTA_MB = Math.max(
   parseInt(process.env.FOUNDING_UPLOAD_QUOTA_MB || '2048', 10) || 2048
 );
 
+const CREATOR_UPLOAD_QUOTA_MB = Math.max(
+  1,
+  parseInt(process.env.CREATOR_UPLOAD_QUOTA_MB || '77', 10) || 77
+);
+
 const FOUNDING_UPLOAD_QUOTA_BYTES = FOUNDING_UPLOAD_QUOTA_MB * 1024 * 1024;
+const CREATOR_UPLOAD_QUOTA_BYTES = CREATOR_UPLOAD_QUOTA_MB * 1024 * 1024;
 const MB = 1024 * 1024;
 
 function bytesToMb(bytes) {
@@ -95,7 +102,8 @@ async function getOriginalUploadBytesUsed(userId) {
 
 /**
  * Effective upload quota in bytes for a user.
- * Founding creators get the founding allowance; others are unlimited (null) for now.
+ * Founding creators get the founding allowance; everyone else gets the
+ * default creator hosting grant (77 MB unless overridden).
  */
 function getUploadQuotaBytes(user) {
   if (!user) return null;
@@ -104,7 +112,7 @@ function getUploadQuotaBytes(user) {
     if (Number.isFinite(stored) && stored > 0) return stored;
     return FOUNDING_UPLOAD_QUOTA_BYTES;
   }
-  return null;
+  return CREATOR_UPLOAD_QUOTA_BYTES;
 }
 
 /**
@@ -120,10 +128,13 @@ async function assertWithinUploadQuota(user, additionalBytes = 0) {
     return { ok: true, usedBytes, quotaBytes, nextUsed };
   }
 
+  const label = isFoundingCreator(user)
+    ? 'founding creator allowance'
+    : 'creator hosting allowance';
   return {
     ok: false,
     status: 413,
-    error: `Upload would exceed your founding creator allowance `
+    error: `Upload would exceed your ${label} `
       + `(${bytesToMb(nextUsed)} MB of ${bytesToMb(quotaBytes)} MB). `
       + `Remove older uploads or contact support.`,
     usedBytes,
@@ -144,6 +155,8 @@ async function getProgramStatus() {
     open: remaining > 0,
     uploadQuotaMb: FOUNDING_UPLOAD_QUOTA_MB,
     uploadQuotaBytes: FOUNDING_UPLOAD_QUOTA_BYTES,
+    creatorUploadQuotaMb: CREATOR_UPLOAD_QUOTA_MB,
+    creatorUploadQuotaBytes: CREATOR_UPLOAD_QUOTA_BYTES,
   };
 }
 
@@ -232,6 +245,7 @@ async function attachFoundingProfileFields(user) {
       remaining: program.remaining,
       open: program.open,
       uploadQuotaMb: program.uploadQuotaMb,
+      creatorUploadQuotaMb: program.creatorUploadQuotaMb,
     },
   };
 }
@@ -296,6 +310,8 @@ module.exports = {
   FOUNDING_CREATOR_CAP,
   FOUNDING_UPLOAD_QUOTA_MB,
   FOUNDING_UPLOAD_QUOTA_BYTES,
+  CREATOR_UPLOAD_QUOTA_MB,
+  CREATOR_UPLOAD_QUOTA_BYTES,
   bytesToMb,
   mbToBytes,
   isFoundingCreator,
